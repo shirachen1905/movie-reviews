@@ -236,7 +236,7 @@ One commit per TDD cycle (test and implementation together), in this order. Noth
   - `CLAUDE.md` section 3: add one line stating that infrastructure endpoints such as `/health` are an exception to the "do not skip layers" rule.
   - This plan file is part of this commit (docs/features/README.md convention).
 - [x] 2. Tooling: `package.json`, **`package-lock.json` (committed)**, `tsconfig.json`, `tsconfig.build.json`, `jest.config.ts`, `eslint.config.mjs`, `nodemon.json`, `.env.example`, folder structure with `.gitkeep`; install the approved dependencies. `chore:`
-- [ ] 3. Error classes, `errorHandler`, `notFound`, `asyncHandler`; `createApp()` with the 404, malformed-JSON and oversized-body API tests; add the `typecheck` script (`"tsc --noEmit"`) and run it for real, reporting the output. `feat:`
+- [x] 3. Error classes, `errorHandler`, `notFound`, `asyncHandler`; `createApp()` with the 404, malformed-JSON and oversized-body API tests; add the `typecheck` script (`"tsc --noEmit"`) and run it for real, reporting the output. `feat:`
 - [ ] 4. `GET /health`: API tests, route, controller. `feat:`
 - [ ] 5. `validate` middleware with its tests. `feat:`
 - [ ] 6. `parseEnv` and `env` with their tests; `tests/setup/env.ts`. `feat:`
@@ -279,6 +279,8 @@ The PDF is one page. It was read on 2026-11-20 and compared with SPEC sections 1
     - *Ruled out:* a Node 26 problem, a library bug in mongoose or mongodb-memory-server alone, a BSON problem, a database problem.
     - *Decision:* `connectDatabase(uri, options?)` takes optional `ConnectOptions` and has no default workaround. Only the test helper in `tests/setup/mongo.ts` passes `runtimeAdapters: { os }`, with a comment. Production code (`server.ts`) is unchanged. Rejected: running Jest with the experimental `--experimental-vm-modules` flag (experimental flag and a warning on every run), putting the workaround into production code, and changing any library.
     - *Caveat:* `runtimeAdapters` is marked `@experimental` by the driver. A driver update could change it; the integration tests would show that.
+
+13. **Errors that Express itself creates with a 4xx status are reported as 500.** `errorHandler` only maps `AppError` and the two body-parser errors (`entity.parse.failed`, `entity.too.large`). Any other error is treated as unexpected and becomes `500 INTERNAL_ERROR`. This includes errors Express and its libraries create with a 4xx status, for example a malformed percent-encoded path (such as `/movies/%E0%A4%A`), which is a client error. **No behavior change now.** The decision is taken in **task 5** (the `validate` middleware), when the first route with parameters exists and the case can be tested with a real route.
 
 ### Open questions
 
