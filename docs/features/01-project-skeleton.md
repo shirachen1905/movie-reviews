@@ -40,7 +40,7 @@ Each line points to the SPEC decision it implements. Lines marked **(new)** are 
 | `NODE_ENV` | no | `development` | one of `development`, `test`, `production` |
 | `MONGODB_URI` | yes | none | non-empty string |
 | `JWT_SECRET` | yes | none | **at least 32 characters, in every environment including tests** (tests use a long test secret) |
-| `JWT_EXPIRES_IN` | no | `1h` | duration string accepted by the JWT library (SPEC 6: 1 hour, configurable) |
+| `JWT_EXPIRES_IN` | no | `1h` | a number plus a unit (`ms`, `s`, `m`, `h`, `d`, `w`, `y`), for example `1h`, `30m`, `7d` (SPEC 6: 1 hour, configurable). A bare number such as `3600` is rejected, because `jsonwebtoken` reads a bare string as milliseconds. This is stricter than "accepted by the JWT library" on purpose. |
 
 `.env.example` lists all five with placeholder values and never contains a real secret. The placeholder for `JWT_SECRET` is `change-me` (9 characters) with a comment that it must be replaced by a random value of at least 32 characters. It is **deliberately shorter than 32 characters**, so the environment validation rejects it and the app refuses to start until the placeholder is replaced. A copied `.env.example` can therefore never run with a guessable secret. `.env` stays ignored by `.gitignore`.
 
@@ -119,6 +119,10 @@ tests/
 - `parseEnv(raw)` is an **exported pure function**. It validates the five variables with Zod, applies the defaults and returns a typed object. On failure it throws an `Error` whose message lists every invalid variable (names only, never the values, so a secret is not leaked into logs).
 - `export const env = parseEnv(process.env)` runs once when the module is first imported. A missing or invalid variable therefore stops the app at start-up.
 - The failure tests call `parseEnv` with their own objects and never touch `process.env`.
+- An empty or whitespace-only value counts as **not set**: defaults apply, and a required variable is reported as missing. So a line like `PORT=` in a `.env` file gives the default. **(new)**
+- The error has the form `Invalid environment variables: JWT_SECRET must be at least 32 characters; PORT must be an integer from 1 to 65535`. All messages are written by hand in the schema, so no Zod default text can include a received value.
+- `MONGODB_URI` is only checked for being non-empty (no scheme check), as in the table above.
+- A test reads `.env.example` and checks that it lists exactly the five variables, that `parseEnv` rejects it as it is **only** because of `JWT_SECRET`, and that it is accepted once the placeholder is replaced. So the file cannot drift away from the validation rules.
 - Consequence: any test that imports a module that imports `config/env.ts` needs a valid environment first. `tests/setup/env.ts` (Jest `setupFiles`) sets one, with a test secret of at least 32 characters.
 
 ### Error classes (`src/errors/`)
@@ -239,7 +243,7 @@ One commit per TDD cycle (test and implementation together), in this order. Noth
 - [x] 3. Error classes, `errorHandler`, `notFound`, `asyncHandler`; `createApp()` with the 404, malformed-JSON and oversized-body API tests; add the `typecheck` script (`"tsc --noEmit"`) and run it for real, reporting the output. `feat:`
 - [x] 4. `GET /health`: API tests, route, controller. `feat:`
 - [x] 5. `validate` middleware with its tests, and the finding 13 decision in `errorHandler` (4xx-status errors → generic 400). `feat:`
-- [ ] 6. `parseEnv` and `env` with their tests; `tests/setup/env.ts`. `feat:`
+- [x] 6. `parseEnv` and `env` with their tests; `tests/setup/env.ts` (registered in `jest.config.ts` as `setupFiles`). `feat:`
 - [ ] 7. `authenticate` and `requireRole` with their tests. `feat:`
 - [ ] 8. Database connection and `server.ts`, with the integration tests. `feat:`
 - [ ] 9. Minimal real run commands in `README.md` and in CLAUDE.md section 9, **only after** the commands have really been run. The full README comes later. `docs:`
