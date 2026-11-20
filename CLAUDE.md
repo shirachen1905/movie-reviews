@@ -76,6 +76,7 @@ Then the team decides which findings to fix. Fix them in a separate step. Record
 - Conventional Commits: `feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`.
 - One commit per TDD cycle: the test and the code that makes it pass go together.
 - Commit and push only when the team asks. Keep each commit focused and the message meaningful.
+- Commit messages: a short Conventional Commit subject and a body of at most a few lines saying what changed and why. Details belong in the feature plan and `REVIEW_LOG.md`. State only what really happened (for example, tests written first).
 - Never commit secrets: no `.env`, keys or credentials. Keep `.env.example` up to date instead.
 
 ## 7. Integrity rules
