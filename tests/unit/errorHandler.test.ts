@@ -9,7 +9,7 @@ import {
 } from '../../src/errors';
 import { errorHandler } from '../../src/middlewares/errorHandler';
 
-function appThatThrows(error: unknown): Express {
+const appThatThrows = (error: unknown): Express => {
   const app = express();
   app.use(express.json());
   app.post('/boom', () => {
@@ -17,7 +17,7 @@ function appThatThrows(error: unknown): Express {
   });
   app.use(errorHandler);
   return app;
-}
+};
 
 describe('errorHandler', () => {
   afterEach(() => {
