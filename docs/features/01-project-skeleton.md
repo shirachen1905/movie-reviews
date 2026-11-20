@@ -145,7 +145,7 @@ tests/
   - If headers were already sent, it passes the error to Express's default handler.
 - **`notFound`**: runs after all routes and calls `next(new NotFoundError("Route not found"))`.
 - **`asyncHandler(fn)`**: wraps an async handler so a rejected promise goes to `next(err)`.
-- **`validate({ body?, params?, query? })`**: runs each given Zod schema, replaces the request value with the parsed result, and on failure calls `next(new ValidationError(details))`. `details[].field` is the dotted Zod issue path with no source prefix (confirmed by the team). Body schemas are written with `.strict()`, so unknown fields fail with 400. Malformed ids (path parameters) are also 400, using a shared object-id schema added when the first id route exists.
+- **`validate({ body?, params?, query? })`**: runs each given Zod schema, replaces the request value with the parsed result, and on failure calls `next(new ValidationError(details))`. `details[].field` is the dotted Zod issue path with no source prefix (confirmed by the team). Body schemas are written strict (`z.strictObject` in Zod 4, the same as `.strict()`), so unknown fields fail with 400; each unknown key is reported as its own detail with the message "Unknown field". When the whole value is invalid and Zod gives no path (for example a body that is an array), `field` is the source name (`body`, `params` or `query`). The problems of all sources are reported together in one `ValidationError`, and the request is only changed when every source is valid. Query schemas are not strict, so an unknown query parameter is not rejected (and is dropped from the parsed query). Malformed ids (path parameters) are also 400, using a shared object-id schema added when the first id route exists.
 - **`authenticate`**: reads `Authorization`. No header, a scheme other than `Bearer`, an empty token, a bad signature, an expired token, or a payload without a valid `sub` and a `role` of `user` or `admin` → `UnauthorizedError`. The token is verified with `algorithms: ['HS256']` pinned **(new)**. On success it sets `req.user = { id, role }`. It never queries the database (SPEC 6). It reads the secret from `env.JWT_SECRET`.
 - **`requireRole(...roles)`**: no `req.user` → `UnauthorizedError`. A role not in the list → `ForbiddenError`. Otherwise `next()`.
 
@@ -238,7 +238,7 @@ One commit per TDD cycle (test and implementation together), in this order. Noth
 - [x] 2. Tooling: `package.json`, **`package-lock.json` (committed)**, `tsconfig.json`, `tsconfig.build.json`, `jest.config.ts`, `eslint.config.mjs`, `nodemon.json`, `.env.example`, folder structure with `.gitkeep`; install the approved dependencies. `chore:`
 - [x] 3. Error classes, `errorHandler`, `notFound`, `asyncHandler`; `createApp()` with the 404, malformed-JSON and oversized-body API tests; add the `typecheck` script (`"tsc --noEmit"`) and run it for real, reporting the output. `feat:`
 - [x] 4. `GET /health`: API tests, route, controller. `feat:`
-- [ ] 5. `validate` middleware with its tests. `feat:`
+- [x] 5. `validate` middleware with its tests. `feat:`
 - [ ] 6. `parseEnv` and `env` with their tests; `tests/setup/env.ts`. `feat:`
 - [ ] 7. `authenticate` and `requireRole` with their tests. `feat:`
 - [ ] 8. Database connection and `server.ts`, with the integration tests. `feat:`
