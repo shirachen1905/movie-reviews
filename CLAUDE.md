@@ -31,6 +31,16 @@ Use only the technologies required and taught by the lecturer: Node.js, Express,
 - Never trust fields the client must not set (`role`, `ratingSum`, `reviewCount`, `createdBy`, `createdAt`, `updatedAt`, `titleNormalized`).
 - Keep it simple. Prefer clear, boring solutions over abstractions that the assignment does not need.
 
+### Code style
+
+One consistent style for the whole codebase, in source code **and** in tests:
+
+- Define functions as const arrow functions: `const name = (...) => { ... };`. Do not use `function` declarations or `function` expressions.
+- Always end statements with a semicolon, including these `const` declarations.
+- Exceptions: class constructors and methods, and cases where the language really requires `function` (none exist in the project today). Express error middleware must keep its four parameters (`error, req, res, next`).
+- ESLint enforces the function style for **declarations** (`func-style`) and for **callbacks** (`prefer-arrow-callback`), and it enforces semicolons (`semi`).
+- ESLint does not catch a function expression assigned to a const (`const a = function () {}`). That is checked in code review.
+
 ## 4. Working method
 
 For every feature:
