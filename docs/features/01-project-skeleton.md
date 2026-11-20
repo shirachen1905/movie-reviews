@@ -42,7 +42,7 @@ Each line points to the SPEC decision it implements. Lines marked **(new)** are 
 | `JWT_SECRET` | yes | none | **at least 32 characters, in every environment including tests** (tests use a long test secret) |
 | `JWT_EXPIRES_IN` | no | `1h` | duration string accepted by the JWT library (SPEC 6: 1 hour, configurable) |
 
-`.env.example` lists all five with placeholder values and never contains a real secret (the placeholder for `JWT_SECRET` must say it has to be replaced by a random value of at least 32 characters). `.env` stays ignored by `.gitignore`.
+`.env.example` lists all five with placeholder values and never contains a real secret. The placeholder for `JWT_SECRET` is `change-me` (9 characters) with a comment that it must be replaced by a random value of at least 32 characters. It is **deliberately shorter than 32 characters**, so the environment validation rejects it and the app refuses to start until the placeholder is replaced. A copied `.env.example` can therefore never run with a guessable secret. `.env` stays ignored by `.gitignore`.
 
 ### `.gitignore` check
 
@@ -107,7 +107,8 @@ src/
 tests/
   setup/
     env.ts               sets test environment variables (Jest setupFiles)
-    mongo.ts             start/stop helpers for mongodb-memory-server
+    mongo.ts             start/stop helpers for mongodb-memory-server and the test connect helper
+                         (passes runtimeAdapters: { os }, see Plan review finding 12)
   unit/
   integration/
   api/
@@ -158,11 +159,19 @@ tests/
 
 ### Database
 
-`connectDatabase(uri)` calls `mongoose.connect` and rejects on failure. `disconnectDatabase()` closes the connection. `server.ts` uses `env.MONGODB_URI`, and on failure logs with `console.error` and exits with a non-zero code. Graceful shutdown is out of scope.
+`connectDatabase(uri, options?)` calls `mongoose.connect(uri, options)` and rejects on failure. The optional second parameter is Mongoose `ConnectOptions`. There is **no default workaround** in production code. `disconnectDatabase()` closes the connection. `server.ts` calls `connectDatabase(env.MONGODB_URI)` with no options, and on failure logs with `console.error` and exits with a non-zero code. Graceful shutdown is out of scope.
 
 ### Tooling
 
-TypeScript with `strict: true`, CommonJS output to `dist/`. Scripts (final names are set in the implementation and written into the README and CLAUDE.md section 9 only after they have actually run): dev (nodemon with ts-node and `--env-file`), build, start, test, lint. ESLint flat config with `typescript-eslint`.
+TypeScript with `strict: true`, CommonJS output to `dist/` (the package has no `"type": "module"` and `module` is `node16`, so `.ts` files compile to CommonJS; checked by building a small file and loading it with `require()`).
+
+Two TypeScript config files:
+- `tsconfig.json`: used by the editor, `ts-jest` and type-checking. It includes `src` and `tests`, with `isolatedModules: true` and `rootDir: "."` (needed with `module: node16` under `ts-jest`).
+- `tsconfig.build.json`: extends the first one, `rootDir: "src"`, includes only `src`. It is used by the build script so that tests are not compiled into `dist/` and the output is `dist/server.js`.
+
+Scripts (final names are set in the implementation and written into the README and CLAUDE.md section 9 only after they have actually run): dev (nodemon with ts-node and `--env-file`), build, start, test, lint. ESLint flat config with `typescript-eslint`.
+
+A `typecheck` script (`tsc --noEmit`) is added **in task 3**, together with the first TypeScript files, and not in task 2. Reason it exists: `ts-jest` runs with `isolatedModules: true`, so it does not type-check the tests; `typecheck` does, for `src` and `tests`. Reason it comes in task 3: with no `.ts` file yet, `tsc` fails with `TS18003: No inputs were found` (checked), and no commit should contain a script that is known to fail.
 
 ### Dependencies (approved list; installed only in the implementation step)
 
@@ -212,6 +221,7 @@ Middleware tests mount the **real** middleware in a small Express app created in
 
 ### Integration tests (`tests/integration/`, `mongodb-memory-server`)
 
+- Tests connect through the helper in `tests/setup/mongo.ts`, which calls `connectDatabase(uri, { runtimeAdapters: { os } })`. A comment in the helper explains why: Jest blocks the driver's dynamic `import('os')`, the driver swallows the rejection and sends empty client metadata, and `mongod` rejects it (finding 12).
 - `connectDatabase` connects to the in-memory server and the connection is ready; `disconnectDatabase` closes it.
 - `connectDatabase` rejects for an unreachable URI (with a short server-selection timeout so the test is fast).
 
@@ -225,8 +235,8 @@ One commit per TDD cycle (test and implementation together), in this order. Noth
   - `SPEC.md`: (a) in section 4.2 change the genre reference "(4.5)" to "(4.6)"; (b) add `GET /health` (anyone, `200` with `{ "status": "ok" }`) to the endpoints table in section 5.1; (c) add decision **D42** to the Decision Log: public `GET /health`, handled by a controller without service or repository; infrastructure endpoints are an exception to the "do not skip layers" rule (CLAUDE.md section 3) because the endpoint has no business rule and no data; rejected: routing it through an empty service and repository.
   - `CLAUDE.md` section 3: add one line stating that infrastructure endpoints such as `/health` are an exception to the "do not skip layers" rule.
   - This plan file is part of this commit (docs/features/README.md convention).
-- [ ] 2. Tooling: `package.json`, **`package-lock.json` (committed)**, `tsconfig.json`, `jest.config.ts`, `eslint.config.mjs`, `nodemon.json`, `.env.example`, folder structure with `.gitkeep`; install the approved dependencies. `chore:`
-- [ ] 3. Error classes, `errorHandler`, `notFound`, `asyncHandler`; `createApp()` with the 404, malformed-JSON and oversized-body API tests. `feat:`
+- [x] 2. Tooling: `package.json`, **`package-lock.json` (committed)**, `tsconfig.json`, `tsconfig.build.json`, `jest.config.ts`, `eslint.config.mjs`, `nodemon.json`, `.env.example`, folder structure with `.gitkeep`; install the approved dependencies. `chore:`
+- [ ] 3. Error classes, `errorHandler`, `notFound`, `asyncHandler`; `createApp()` with the 404, malformed-JSON and oversized-body API tests; add the `typecheck` script (`"tsc --noEmit"`) and run it for real, reporting the output. `feat:`
 - [ ] 4. `GET /health`: API tests, route, controller. `feat:`
 - [ ] 5. `validate` middleware with its tests. `feat:`
 - [ ] 6. `parseEnv` and `env` with their tests; `tests/setup/env.ts`. `feat:`
@@ -261,6 +271,14 @@ The PDF is one page. It was read on 2026-11-20 and compared with SPEC sections 1
 9. **Not decided and not in this feature:** whether unknown query parameters are rejected (the movies feature decides), CORS, `helmet` and rate limiting (not in SPEC and would need new dependencies), graceful shutdown, request logging.
 10. **Commands in README and CLAUDE.md section 9** may only be written after they have actually run (task 9). `npm run dev` and `npm start` need a reachable MongoDB; if none is available they are reported as not verified.
 11. **Poppler was installed on this machine** (`brew install poppler`, outside the repository) so that the assignment PDF could be read. It is not a project dependency and is not part of the repository.
+
+12. **Mongoose cannot connect inside Jest without a workaround (found while installing, decided by the team).**
+    - *Symptom:* `MongooseServerSelectionError: Missing required sub-document 'driver' in the client metadata document` when a Jest test calls `mongoose.connect`.
+    - *Cause:* the MongoDB driver loads Node's `os` module with a dynamic `import('os')` (`node_modules/mongodb/lib/runtime_adapters.js`). Jest runs CommonJS code in a VM sandbox that blocks dynamic `import()` unless Node runs with `--experimental-vm-modules`. The driver's runtime promise rejects with "A dynamic import callback was invoked without --experimental-vm-modules", the driver swallows that rejection, and it sends an empty `client` metadata object (`{}` was observed inside Jest). `mongod` rejects the handshake.
+    - *Evidence:* versions at the time: mongodb driver 7.8.0 (via mongoose 9.12.2), jest 30.5.2, ts-jest 29.4.15, mongod 8.2.6 (mongodb-memory-server 11.3.0). The same test failed identically on Node 22.23.5, 24.22.3 and 26.13.0. A plain Node script (no Jest) connected to both mongodb-memory-server and a local `mongod`. With `--experimental-vm-modules`, or with the driver option `runtimeAdapters: { os }`, the Jest test connected. BSON serialization (including `Map` round trips) and the driver's `LimitedSizeDocument` behaved correctly inside Jest, so they are not the cause.
+    - *Ruled out:* a Node 26 problem, a library bug in mongoose or mongodb-memory-server alone, a BSON problem, a database problem.
+    - *Decision:* `connectDatabase(uri, options?)` takes optional `ConnectOptions` and has no default workaround. Only the test helper in `tests/setup/mongo.ts` passes `runtimeAdapters: { os }`, with a comment. Production code (`server.ts`) is unchanged. Rejected: running Jest with the experimental `--experimental-vm-modules` flag (experimental flag and a warning on every run), putting the workaround into production code, and changing any library.
+    - *Caveat:* `runtimeAdapters` is marked `@experimental` by the driver. A driver update could change it; the integration tests would show that.
 
 ### Open questions
 
