@@ -86,6 +86,74 @@ describe('errorHandler', () => {
     });
   });
 
+  describe('errors that Express or a library creates with a 4xx status', () => {
+    const withStatus = (property: 'status' | 'statusCode', value: unknown): Error =>
+      Object.assign(new Error('Failed to decode param %E0%A4%A'), { [property]: value });
+
+    it.each([
+      ['status 400', withStatus('status', 400)],
+      ['statusCode 400', withStatus('statusCode', 400)],
+      ['status 415', withStatus('status', 415)],
+      ['status 404', withStatus('status', 404)],
+      ['status 499', withStatus('status', 499)],
+    ])('converts an error with %s to a generic 400 and does not log it', async (_n, error) => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const res = await request(appThatThrows(error)).post('/boom');
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: 'VALIDATION_ERROR', message: 'Bad request' } });
+      expect(res.text).not.toContain('%E0');
+      expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['status 500', withStatus('status', 500)],
+      ['status 399', withStatus('status', 399)],
+      ['status as a string', withStatus('status', '400')],
+      ['status NaN', withStatus('status', Number.NaN)],
+      ['status 400.5', withStatus('status', 400.5)],
+    ])('keeps an error with %s as a 500', async (_n, error) => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const res = await request(appThatThrows(error)).post('/boom');
+
+      expect(res.status).toBe(500);
+      expect(res.body.error.code).toBe('INTERNAL_ERROR');
+    });
+
+    it('converts an unsupported Content-Encoding (real body-parser error, status 415) to 400', async () => {
+      const app = express();
+      app.use(express.json());
+      app.post('/items', (_req, res) => {
+        res.json({ ok: true });
+      });
+      app.use(errorHandler);
+
+      const res = await request(app)
+        .post('/items')
+        .set('Content-Type', 'application/json')
+        .set('Content-Encoding', 'unknown-encoding')
+        .send('{}');
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: 'VALIDATION_ERROR', message: 'Bad request' } });
+    });
+
+    it('converts a malformed percent-encoded path parameter (real Express error) to 400', async () => {
+      const app = express();
+      app.get('/movies/:id', (_req, res) => {
+        res.json({ ok: true });
+      });
+      app.use(errorHandler);
+
+      const res = await request(app).get('/movies/%E0%A4%A');
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: { code: 'VALIDATION_ERROR', message: 'Bad request' } });
+    });
+  });
+
   it('passes the error on when the headers were already sent', () => {
     const error = new Error('late');
     const res = { headersSent: true, status: jest.fn(), json: jest.fn() } as unknown as Response;
