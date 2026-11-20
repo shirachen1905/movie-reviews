@@ -104,6 +104,7 @@ src/
     asyncHandler.ts
   types/
     express.d.ts         adds req.user to Express.Request
+    auth.ts              ROLES, Role and AuthUser (shared by authenticate, requireRole and later features)
 tests/
   setup/
     env.ts               sets test environment variables (Jest setupFiles)
@@ -150,8 +151,13 @@ tests/
 - **`notFound`**: runs after all routes and calls `next(new NotFoundError("Route not found"))`.
 - **`asyncHandler(fn)`**: wraps an async handler so a rejected promise goes to `next(err)`.
 - **`validate({ body?, params?, query? })`**: runs each given Zod schema, replaces the request value with the parsed result, and on failure calls `next(new ValidationError(details))`. `details[].field` is the dotted Zod issue path with no source prefix (confirmed by the team). Body schemas are written strict (`z.strictObject` in Zod 4, the same as `.strict()`), so unknown fields fail with 400; each unknown key is reported as its own detail with the message "Unknown field". When the whole value is invalid and Zod gives no path (for example a body that is an array), `field` is the source name (`body`, `params` or `query`). The problems of all sources are reported together in one `ValidationError`, and the request is only changed when every source is valid. Query schemas are not strict, so an unknown query parameter is not rejected (and is dropped from the parsed query). Malformed ids (path parameters) are also 400, using a shared object-id schema added when the first id route exists.
-- **`authenticate`**: reads `Authorization`. No header, a scheme other than `Bearer`, an empty token, a bad signature, an expired token, or a payload without a valid `sub` and a `role` of `user` or `admin` → `UnauthorizedError`. The token is verified with `algorithms: ['HS256']` pinned **(new)**. On success it sets `req.user = { id, role }`. It never queries the database (SPEC 6). It reads the secret from `env.JWT_SECRET`.
-- **`requireRole(...roles)`**: no `req.user` → `UnauthorizedError`. A role not in the list → `ForbiddenError`. Otherwise `next()`.
+- **`authenticate`**: reads `Authorization`. No header, a scheme other than `Bearer`, an empty token, a bad signature, an expired token, or a payload without a valid `sub` and a `role` of `user` or `admin` → `UnauthorizedError`. The token is verified with `algorithms: ['HS256']` pinned **(new)**. On success it sets `req.user = { id, role }` (only those two values; other claims are ignored). It never queries the database (SPEC 6). It reads the secret from `env.JWT_SECRET`.
+  - Every failure gives the same `401 UNAUTHORIZED` with the one generic message "Authentication required". The reason (missing header, wrong scheme, bad signature, expired, wrong algorithm, bad claims) is never exposed, and the library's error message is never echoed.
+  - The scheme `Bearer` is matched in any letter case (HTTP schemes are case-insensitive) **(new)**. Exactly one token is allowed.
+  - A token must carry `exp` **(new)**: SPEC 6 gives every token a lifetime, and a token without `exp` would never expire. Tokens with an `nbf` in the future are rejected by the library check. `sub` must be a non-empty string and `role` exactly `user` or `admin`.
+  - Algorithm pinning is covered by tests for HS384 and HS512 (right secret) and for `alg: none`, with and without a signature part. A mutation check showed that widening the list, or dropping the `algorithms` option (library default accepts HS384 and HS512), makes the tests fail.
+- **`requireRole(...roles)`**: no `req.user` → `UnauthorizedError` (fails closed). A role not in the list, or a role value it does not know → `ForbiddenError` with the generic message "Forbidden"; it never says which role would be needed. Otherwise `next()`. Calling `requireRole()` with no role throws when the route is set up, so a route can never silently allow nobody **(new)**.
+- **Typing of `req.user`**: a global `Express.Request` augmentation in `src/types/express.d.ts`, with the types in `src/types/auth.ts`. Plain `ts-node` (used by `npm run dev` through nodemon) does not load `.d.ts` files from `include`, and fails with `TS2339: Property 'user' does not exist`. So `tsconfig.json` has `"ts-node": { "files": true }`. This was checked with the real nodemon and ts-node command, with a negative control that reproduced the error without the option. Trade-off: ts-node loads all included files at start-up (slightly slower start); the alternatives were an augmentation inside a `.ts` module (order-dependent: fails under ts-node in any file that reads `req.user` without importing it) and no augmentation with a typed accessor on `res.locals` (untyped `any`, less idiomatic).
 
 ### Health endpoint
 
@@ -170,7 +176,7 @@ tests/
 TypeScript with `strict: true`, CommonJS output to `dist/` (the package has no `"type": "module"` and `module` is `node16`, so `.ts` files compile to CommonJS; checked by building a small file and loading it with `require()`).
 
 Two TypeScript config files:
-- `tsconfig.json`: used by the editor, `ts-jest` and type-checking. It includes `src` and `tests`, with `isolatedModules: true` and `rootDir: "."` (needed with `module: node16` under `ts-jest`).
+- `tsconfig.json`: used by the editor, `ts-jest` and type-checking. It includes `src` and `tests`, with `isolatedModules: true` and `rootDir: "."` (needed with `module: node16` under `ts-jest`). It also has `"ts-node": { "files": true }` so that `ts-node` (nodemon, `npm run dev`) loads `src/types/express.d.ts`; without it `req.user` does not type-check under `ts-node`.
 - `tsconfig.build.json`: extends the first one, `rootDir: "src"`, includes only `src`. It is used by the build script so that tests are not compiled into `dist/` and the output is `dist/server.js`.
 
 Scripts (final names are set in the implementation and written into the README and CLAUDE.md section 9 only after they have actually run): dev (nodemon with ts-node and `--env-file`), build, start, test, lint. ESLint flat config with `typescript-eslint`.
@@ -244,7 +250,7 @@ One commit per TDD cycle (test and implementation together), in this order. Noth
 - [x] 4. `GET /health`: API tests, route, controller. `feat:`
 - [x] 5. `validate` middleware with its tests, and the finding 13 decision in `errorHandler` (4xx-status errors → generic 400). `feat:`
 - [x] 6. `parseEnv` and `env` with their tests; `tests/setup/env.ts` (registered in `jest.config.ts` as `setupFiles`). `feat:`
-- [ ] 7. `authenticate` and `requireRole` with their tests. `feat:`
+- [x] 7. `authenticate` and `requireRole` with their tests (plus `src/types/auth.ts`, `src/types/express.d.ts` and the `ts-node.files` option). `feat:`
 - [ ] 8. Database connection and `server.ts`, with the integration tests. `feat:`
 - [ ] 9. Minimal real run commands in `README.md` and in CLAUDE.md section 9, **only after** the commands have really been run. The full README comes later. `docs:`
 - [ ] 10. Review before committing (CLAUDE.md section 5): findings only, reported to the team. Nothing is written into `REVIEW_LOG.md` in this step.

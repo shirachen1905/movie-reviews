@@ -14,5 +14,8 @@
     "outDir": "dist",
     "rootDir": "."
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests"],
+  "ts-node": {
+    "files": true
+  }
 }
