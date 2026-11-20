@@ -237,7 +237,7 @@ One commit per TDD cycle (test and implementation together), in this order. Noth
   - This plan file is part of this commit (docs/features/README.md convention).
 - [x] 2. Tooling: `package.json`, **`package-lock.json` (committed)**, `tsconfig.json`, `tsconfig.build.json`, `jest.config.ts`, `eslint.config.mjs`, `nodemon.json`, `.env.example`, folder structure with `.gitkeep`; install the approved dependencies. `chore:`
 - [x] 3. Error classes, `errorHandler`, `notFound`, `asyncHandler`; `createApp()` with the 404, malformed-JSON and oversized-body API tests; add the `typecheck` script (`"tsc --noEmit"`) and run it for real, reporting the output. `feat:`
-- [ ] 4. `GET /health`: API tests, route, controller. `feat:`
+- [x] 4. `GET /health`: API tests, route, controller. `feat:`
 - [ ] 5. `validate` middleware with its tests. `feat:`
 - [ ] 6. `parseEnv` and `env` with their tests; `tests/setup/env.ts`. `feat:`
 - [ ] 7. `authenticate` and `requireRole` with their tests. `feat:`
