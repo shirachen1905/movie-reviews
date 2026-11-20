@@ -101,7 +101,7 @@ General rule **[Decision]**: every collection has `createdAt` and `updatedAt` (M
 | `title` | required, 1–200 chars, no leading/trailing spaces |
 | `titleNormalized` | internal; lowercase, trimmed, collapsed spaces, punctuation removed; never accepted from the client |
 | `releaseYear` | required integer, 1888 up to (current year + 5) |
-| `genres` | required array, at least 1, no duplicates, every value from the genre enum (4.5) |
+| `genres` | required array, at least 1, no duplicates, every value from the genre enum (4.6) |
 | `director` | required string, 1–100 chars; leading and trailing spaces removed and repeated inner spaces collapsed to one (letter case is kept as entered) |
 | `cast` | required array of strings, at least 1, at most 50, each 1–100 chars; every name is cleaned like `director`; two names in the same `cast` that are equal when letter case is ignored are rejected with `400` |
 | `description` | required, 1–2000 chars |
@@ -163,6 +163,7 @@ Director and cast are plain strings (no separate Person entity). Names are store
 | `POST /movies/:movieId/reviews` | any logged-in user (including admin) | `201` |
 | `PATCH /reviews/:id` | the review author | `200` |
 | `DELETE /reviews/:id` | the author or an admin | `204` |
+| `GET /health` | anyone, no token | `200` with `{ "status": "ok" }` (infrastructure; does not touch the database; see D42) |
 
 Not included (decided): `GET /auth/me`, `GET /reviews/:id`, any endpoint to promote or delete users.
 Updates use `PATCH` (partial update). The lecturer's slides mention `PUT`; `PATCH` was chosen because partial updates are more convenient. The team should be ready to explain this choice.
@@ -343,6 +344,7 @@ Alternatives that were considered and not chosen are listed with the reason.
 | D39 | Zod for validation, Mongoose schemas as a safety net | Used in the lecturer's material; one schema gives validation and types. |
 | D40 | Seed through services, resettable, admin from environment | Consistent counters. |
 | D41 | GitHub Flow, mutual PR review, Conventional Commits, division A/B | The lecturer's workflow. |
+| D42 | Public `GET /health`, handled by a small controller **without a service or repository**; infrastructure endpoints such as `/health` are an exception to the "do not skip layers" rule (CLAUDE.md section 3) | The endpoint has no business rule and no data, so a service and a repository would be empty code with no behavior to test. It does not check the database; it only shows that the process answers. Rejected: routing it through an empty service and repository. |
 
 Numbering follows the questions of the design discussion. The details of search fields and sort tie-breaking that were discussed as separate questions are part of D17 and D18, so the log has no separate entries for them.
 

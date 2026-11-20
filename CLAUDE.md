@@ -22,7 +22,7 @@ Use only the technologies required and taught by the lecturer: Node.js, Express,
 ## 3. Architecture rules
 
 - Layers: `routes` → `controllers` → `services` → `repositories` → `models`. Folders are organized **by layer**.
-- Controllers handle HTTP only. Business rules live in services. Only repositories use Mongoose. Do not skip layers.
+- Controllers handle HTTP only. Business rules live in services. Only repositories use Mongoose. Do not skip layers. Exception (SPEC D42): infrastructure endpoints such as `GET /health` have no business rule and no data, so they use a controller without a service or repository.
 - Authentication and role checks are middleware. Ownership checks are in services.
 - Errors are custom error classes thrown from services and converted by **one** central error-handling middleware to the agreed format. Do not build error responses by hand in controllers.
 - Services get their repositories through the constructor (manual dependency injection, no DI library). The wiring happens in one place.
