@@ -23,6 +23,15 @@ describe('error classes', () => {
     expect(new NotFoundError('Movie not found').message).toBe('Movie not found');
   });
 
+  it.each([
+    ['ConflictError', new ConflictError(), 'Conflict'],
+    ['ForbiddenError', new ForbiddenError(), 'Forbidden'],
+    ['NotFoundError', new NotFoundError(), 'Resource not found'],
+    ['UnauthorizedError', new UnauthorizedError(), 'Authentication required'],
+  ])('%s has a default message', (_name, error, message) => {
+    expect(error.message).toBe(message);
+  });
+
   it('ValidationError keeps its details and has a default message', () => {
     const details = [{ field: 'title', message: 'Required' }];
     const error = new ValidationError(details);

@@ -62,6 +62,20 @@ describe('errorHandler', () => {
     expect(consoleError).toHaveBeenCalledWith(secret);
   });
 
+  it.each([
+    ['a string', 'something broke'],
+    ['a number', 42],
+  ])('converts a thrown %s to a generic 500 and logs it', async (_name, thrown) => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const res = await request(appThatThrows(thrown)).post('/boom');
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } });
+    expect(res.text).not.toContain('something broke');
+    expect(consoleError).toHaveBeenCalledWith(thrown);
+  });
+
   it('converts a malformed JSON body to 400', async () => {
     const res = await request(appThatThrows(new Error('unused')))
       .post('/boom')

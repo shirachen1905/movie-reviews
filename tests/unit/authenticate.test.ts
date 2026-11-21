@@ -168,6 +168,14 @@ describe('authenticate', () => {
     });
   });
 
+  describe('payload that is not an object', () => {
+    it('rejects a token whose payload is a plain string', async () => {
+      const token = jwt.sign('just-a-string', SECRET, { algorithm: 'HS256' });
+
+      await expectUnauthorized(`Bearer ${token}`);
+    });
+  });
+
   describe('no database', () => {
     it('works with mongoose mocked to throw when it is loaded (the token is trusted, SPEC 6)', async () => {
       // See jest.mock('mongoose', ...) at the top of this file: if authenticate or anything it
