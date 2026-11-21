@@ -253,7 +253,7 @@ One commit per TDD cycle (test and implementation together), in this order. Noth
 - [x] 6. `parseEnv` and `env` with their tests; `tests/setup/env.ts` (registered in `jest.config.ts` as `setupFiles`). `feat:`
 - [x] 7. `authenticate` and `requireRole` with their tests (plus `src/types/auth.ts`, `src/types/express.d.ts` and the `ts-node.files` option). `feat:`
 - [x] 8. Database connection and `server.ts`, with the integration tests. `feat:`
-- [ ] 9. Minimal real run commands in `README.md` and in CLAUDE.md section 9, **only after** the commands have really been run. The full README comes later. `docs:`
+- [x] 9. Minimal real run commands in `README.md` and in CLAUDE.md section 9, **only after** the commands have really been run. The full README comes later. `docs:`
 - [ ] 10. Review before committing (CLAUDE.md section 5): findings only, reported to the team. Nothing is written into `REVIEW_LOG.md` in this step.
 
 ## Plan review
@@ -295,6 +295,7 @@ The PDF is one page. It was read on 2026-11-20 and compared with SPEC sections 1
     - *Decision (task 5, team answer "B: generic 400"):* in `errorHandler`, after the `AppError` and body-parser cases, any error whose `status` or `statusCode` is an integer from 400 to 499 becomes `400 VALIDATION_ERROR` with the fixed message "Bad request". It is not logged as an error, and the original message is not echoed because it can contain the client's input. Errors without such a status, with a 5xx status, with a non-integer or string status stay `500 INTERNAL_ERROR`. No new status code and no new error code are introduced. This **extends** `SPEC.md` section 5.4, which lists only validation failures, malformed ids, invalid query parameters and unknown body fields; it is recorded in `SPEC.md` as D43 (and as D44 for the malformed and oversized JSON body cases). A 415 becomes 400, consistent with the oversized body decision (413 → 400).
     - *Rejected:* keeping the 500 (client mistakes reported and logged as server errors); keeping the original status (adds 415 and similar codes that SPEC 5.4 does not have, so it needs a SPEC change); matching only the percent-decode message (depends on Express's message text).
     - *Tested:* in `tests/unit/errorHandler.test.ts` with plain errors (`status`/`statusCode` 400, 415, 404, 499 → 400; 500, 399, `"400"`, `NaN`, `400.5` → 500) with the real Express percent-decode error through a test-local app that has a route with a parameter, and with the real body-parser error for an unsupported `Content-Encoding` (status 415) through a test-local app with `express.json()`. A real route with parameters arrives with the movies feature.
+14. **`server.ts` does not handle a listen error (low severity).** If `listen` fails, for example `EADDRINUSE` when the port is taken, the process crashes with a raw stack trace instead of a clear message and exit code 1. No code was changed. To be considered in the task 10 review.
 
 ### Open questions
 

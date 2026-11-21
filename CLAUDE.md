@@ -92,4 +92,16 @@ Then the team decides which findings to fix. Fix them in a separate step. Record
 
 ## 9. Commands
 
-The project has not been scaffolded yet. This section stays empty until `package.json` exists. Do not invent commands: add the real ones (install, build, run, test, lint, seed) when they exist.
+These are the scripts in `package.json`. Each was run for real when this section was written (Node 26.13.0); `dev` and `start` were checked by hand by the author with a real `.env` and a local MongoDB. A seed command does not exist yet; do not invent it. Add it here when it exists.
+
+| Command | Purpose |
+|---|---|
+| `npm install` | Install dependencies. |
+| `npm run dev` | Start with `nodemon` and `ts-node`, reading `.env`. Needs a real `.env` and a reachable MongoDB. |
+| `npm run build` | Compile `src` to `dist` (`tsconfig.build.json`). |
+| `npm start` | Run `dist/server.js`, reading `.env`. Needs a real `.env` (the script uses `--env-file=.env`) and a reachable MongoDB. Run `npm run build` first. |
+| `npm test` | Jest. The first run downloads a mongod binary (about 75 MB) for `mongodb-memory-server`. |
+| `npm run typecheck` | `tsc --noEmit`, includes `tests`. |
+| `npm run lint` | ESLint. |
+
+Before every commit that changes code or tests, `npm test`, `npm run typecheck`, `npm run lint` and `npm run build` must all pass. Documentation-only commits do not need them.
