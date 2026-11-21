@@ -234,6 +234,7 @@ Middleware tests mount the **real** middleware in a small Express app created in
 - Tests connect through the helper in `tests/setup/mongo.ts`, which calls `connectDatabase(uri, { runtimeAdapters: { os } })`. A comment in the helper explains why: Jest blocks the driver's dynamic `import('os')`, the driver swallows the rejection and sends empty client metadata, and `mongod` rejects it (finding 12).
 - `connectDatabase` connects to the in-memory server and the connection is ready; `disconnectDatabase` closes it.
 - `connectDatabase` rejects for an unreachable URI (with a short server-selection timeout so the test is fast).
+- The `beforeAll` that starts `mongodb-memory-server` has its own 120 s timeout (`MONGO_START_TIMEOUT_MS` in the helper). Measured: with the binary cached the suite takes about 1 s; with an empty cache the first run downloads the binary and exceeded Jest's 5 s default hook timeout. No global `testTimeout`, so all other tests keep the 5 s default.
 
 SPEC section 8 defines integration tests as repository tests. No repository exists yet, so the database connection is the only integration test in this feature (confirmed by the team).
 
@@ -251,7 +252,7 @@ One commit per TDD cycle (test and implementation together), in this order. Noth
 - [x] 5. `validate` middleware with its tests, and the finding 13 decision in `errorHandler` (4xx-status errors → generic 400). `feat:`
 - [x] 6. `parseEnv` and `env` with their tests; `tests/setup/env.ts` (registered in `jest.config.ts` as `setupFiles`). `feat:`
 - [x] 7. `authenticate` and `requireRole` with their tests (plus `src/types/auth.ts`, `src/types/express.d.ts` and the `ts-node.files` option). `feat:`
-- [ ] 8. Database connection and `server.ts`, with the integration tests. `feat:`
+- [x] 8. Database connection and `server.ts`, with the integration tests. `feat:`
 - [ ] 9. Minimal real run commands in `README.md` and in CLAUDE.md section 9, **only after** the commands have really been run. The full README comes later. `docs:`
 - [ ] 10. Review before committing (CLAUDE.md section 5): findings only, reported to the team. Nothing is written into `REVIEW_LOG.md` in this step.
 
