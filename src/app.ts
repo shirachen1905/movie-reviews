@@ -7,6 +7,9 @@ import { registerRoutes } from './routes';
 export const createApp = (): Express => {
   const app = express();
 
+  // Do not tell clients which framework runs the server.
+  app.disable('x-powered-by');
+
   app.use(express.json());
 
   registerRoutes(app);

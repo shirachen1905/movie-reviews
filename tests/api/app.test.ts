@@ -37,6 +37,13 @@ describe('createApp()', () => {
     });
   });
 
+  it('does not reveal the framework in the X-Powered-By header', async () => {
+    const res = await request(app).get('/health');
+
+    expect(res.status).toBe(200);
+    expect(res.headers).not.toHaveProperty('x-powered-by');
+  });
+
   it('never exposes a stack trace in an error response', async () => {
     const responses = await Promise.all([
       request(app).get('/does-not-exist'),
