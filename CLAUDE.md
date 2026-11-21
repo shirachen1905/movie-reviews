@@ -22,7 +22,7 @@ Use only the technologies required and taught by the lecturer: Node.js, Express,
 ## 3. Architecture rules
 
 - Layers: `routes` → `controllers` → `services` → `repositories` → `models`. Folders are organized **by layer**.
-- Controllers handle HTTP only. Business rules live in services. Only repositories use Mongoose. Do not skip layers.
+- Controllers handle HTTP only. Business rules live in services. Only repositories use Mongoose. Do not skip layers. Exception (SPEC D42): infrastructure endpoints such as `GET /health` have no business rule and no data, so they use a controller without a service or repository.
 - Authentication and role checks are middleware. Ownership checks are in services.
 - Errors are custom error classes thrown from services and converted by **one** central error-handling middleware to the agreed format. Do not build error responses by hand in controllers.
 - Services get their repositories through the constructor (manual dependency injection, no DI library). The wiring happens in one place.
@@ -30,6 +30,16 @@ Use only the technologies required and taught by the lecturer: Node.js, Express,
 - Validate input at the API boundary with Zod (body, path and query parameters). Reject unknown fields with `400`.
 - Never trust fields the client must not set (`role`, `ratingSum`, `reviewCount`, `createdBy`, `createdAt`, `updatedAt`, `titleNormalized`).
 - Keep it simple. Prefer clear, boring solutions over abstractions that the assignment does not need.
+
+### Code style
+
+One consistent style for the whole codebase, in source code **and** in tests:
+
+- Define functions as const arrow functions: `const name = (...) => { ... };`. Do not use `function` declarations or `function` expressions.
+- Always end statements with a semicolon, including these `const` declarations.
+- Exceptions: class constructors and methods, and cases where the language really requires `function` (none exist in the project today). Express error middleware must keep its four parameters (`error, req, res, next`).
+- ESLint enforces the function style for **declarations** (`func-style`) and for **callbacks** (`prefer-arrow-callback`), and it enforces semicolons (`semi`).
+- ESLint does not catch a function expression assigned to a const (`const a = function () {}`). That is checked in code review.
 
 ## 4. Working method
 
@@ -66,6 +76,7 @@ Then the team decides which findings to fix. Fix them in a separate step. Record
 - Conventional Commits: `feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`.
 - One commit per TDD cycle: the test and the code that makes it pass go together.
 - Commit and push only when the team asks. Keep each commit focused and the message meaningful.
+- Commit messages: a short Conventional Commit subject and a body of at most a few lines saying what changed and why. Details belong in the feature plan and `REVIEW_LOG.md`. State only what really happened (for example, tests written first).
 - Never commit secrets: no `.env`, keys or credentials. Keep `.env.example` up to date instead.
 
 ## 7. Integrity rules
@@ -81,4 +92,16 @@ Then the team decides which findings to fix. Fix them in a separate step. Record
 
 ## 9. Commands
 
-The project has not been scaffolded yet. This section stays empty until `package.json` exists. Do not invent commands: add the real ones (install, build, run, test, lint, seed) when they exist.
+These are the scripts in `package.json`. Each was run for real when this section was written (Node 26.13.0); `dev` and `start` were checked by hand by the author with a real `.env` and a local MongoDB. A seed command does not exist yet; do not invent it. Add it here when it exists.
+
+| Command | Purpose |
+|---|---|
+| `npm install` | Install dependencies. |
+| `npm run dev` | Start with `nodemon` and `ts-node`, reading `.env`. Needs a real `.env` and a reachable MongoDB. |
+| `npm run build` | Compile `src` to `dist` (`tsconfig.build.json`). |
+| `npm start` | Run `dist/server.js`, reading `.env`. Needs a real `.env` (the script uses `--env-file=.env`) and a reachable MongoDB. Run `npm run build` first. |
+| `npm test` | Jest. The first run downloads a mongod binary (about 75 MB) for `mongodb-memory-server`. |
+| `npm run typecheck` | `tsc --noEmit`, includes `tests`. |
+| `npm run lint` | ESLint. |
+
+Before every commit that changes code or tests, `npm test`, `npm run typecheck`, `npm run lint` and `npm run build` must all pass. Documentation-only commits do not need them.

@@ -101,7 +101,7 @@ General rule **[Decision]**: every collection has `createdAt` and `updatedAt` (M
 | `title` | required, 1–200 chars, no leading/trailing spaces |
 | `titleNormalized` | internal; lowercase, trimmed, collapsed spaces, punctuation removed; never accepted from the client |
 | `releaseYear` | required integer, 1888 up to (current year + 5) |
-| `genres` | required array, at least 1, no duplicates, every value from the genre enum (4.5) |
+| `genres` | required array, at least 1, no duplicates, every value from the genre enum (4.6) |
 | `director` | required string, 1–100 chars; leading and trailing spaces removed and repeated inner spaces collapsed to one (letter case is kept as entered) |
 | `cast` | required array of strings, at least 1, at most 50, each 1–100 chars; every name is cleaned like `director`; two names in the same `cast` that are equal when letter case is ignored are rejected with `400` |
 | `description` | required, 1–2000 chars |
@@ -163,6 +163,7 @@ Director and cast are plain strings (no separate Person entity). Names are store
 | `POST /movies/:movieId/reviews` | any logged-in user (including admin) | `201` |
 | `PATCH /reviews/:id` | the review author | `200` |
 | `DELETE /reviews/:id` | the author or an admin | `204` |
+| `GET /health` | anyone, no token | `200` with `{ "status": "ok" }` (infrastructure; does not touch the database; see D42) |
 
 Not included (decided): `GET /auth/me`, `GET /reviews/:id`, any endpoint to promote or delete users.
 Updates use `PATCH` (partial update). The lecturer's slides mention `PUT`; `PATCH` was chosen because partial updates are more convenient. The team should be ready to explain this choice.
@@ -206,7 +207,7 @@ Updates use `PATCH` (partial update). The lecturer's slides mention `PUT`; `PATC
 | Created | `201` |
 | Read, update | `200` |
 | Delete succeeded | `204` (no body) |
-| Validation failed, malformed id, invalid query parameter, unknown field in a request body | `400` |
+| Validation failed, malformed id, invalid query parameter, unknown field in a request body, malformed or oversized JSON body, other malformed requests rejected by Express (D43, D44) | `400` |
 | Missing, invalid or expired token; wrong login | `401` |
 | Authenticated but not allowed (role or ownership) | `403` |
 | Resource not found | `404` |
@@ -230,7 +231,7 @@ Updates use `PATCH` (partial update). The lecturer's slides mention `PUT`; `PATC
 - Lifetime: 1 hour, configurable by environment variable.
 - Token payload: user id (`sub`) and `role`. The server trusts the signed token and does not query the database on every request. Consequence: a role changed directly in the database applies only after the user logs in again (to be noted in the README).
 - Secret: `JWT_SECRET` from the environment. Never committed. `.env.example` documents the variables.
-- Token is sent as `Authorization: Bearer <token>`. **[Proposed]**
+- Token is sent as `Authorization: Bearer <token>`. **[Decision]**
 - Registration returns the user; login returns the token (two separate steps).
 
 ---
@@ -343,6 +344,9 @@ Alternatives that were considered and not chosen are listed with the reason.
 | D39 | Zod for validation, Mongoose schemas as a safety net | Used in the lecturer's material; one schema gives validation and types. |
 | D40 | Seed through services, resettable, admin from environment | Consistent counters. |
 | D41 | GitHub Flow, mutual PR review, Conventional Commits, division A/B | The lecturer's workflow. |
+| D42 | Public `GET /health`, handled by a small controller **without a service or repository**; infrastructure endpoints such as `/health` are an exception to the "do not skip layers" rule (CLAUDE.md section 3) | The endpoint has no business rule and no data, so a service and a repository would be empty code with no behavior to test. It does not check the database; it only shows that the process answers. Rejected: routing it through an empty service and repository. |
+| D43 | Errors that Express or a library creates with a 4xx `status` or `statusCode` (for example a malformed percent-encoded path, or an unsupported `Content-Encoding`) become `400 VALIDATION_ERROR` with the fixed message "Bad request" and are not logged. Other unexpected errors stay `500`. Errors thrown on purpose by the API (`AppError`) keep their own status | These are client mistakes, not server errors. The fixed message does not echo the original one, which can contain the client's input. This extends section 5.4, which lists only validation failures, malformed ids, invalid query parameters and unknown body fields; no new status or error code is needed (a `415` becomes `400`, like a malformed or oversized request body, see D44). Rejected: keeping `500` (client mistakes reported and logged as server errors); keeping the original status (adds codes such as `415` that section 5.4 does not have); matching only the percent-decode message (depends on Express's message text). |
+| D44 | A request body that is not valid JSON gives `400 VALIDATION_ERROR` with the message "Malformed JSON body". A request body over the size limit (the Express default of 100 kb) gives `400 VALIDATION_ERROR` with the message "Request body too large" | Both are client mistakes. This extends section 5.4, which lists only validation failures, malformed ids, invalid query parameters and unknown body fields. No new status code is added. Rejected: `413` for the oversized body (a status code that section 5.4 does not have). |
 
 Numbering follows the questions of the design discussion. The details of search fields and sort tie-breaking that were discussed as separate questions are part of D17 and D18, so the log has no separate entries for them.
 
