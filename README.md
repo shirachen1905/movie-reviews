@@ -6,7 +6,7 @@ A RESTful backend API for a movie review system, built with Node.js, Express, Ty
 
 ## Requirements
 
-- Node.js. Everything below was run on Node 26.13.0; no other version has been fully verified.
+- Node.js. Developed on 26.13.0, where `node_modules` was installed. `npm test`, `npm run typecheck`, `npm run lint` and `npm run build` also pass on 22.23.5 and 24.22.3. There is no `engines` field, and no other version was checked.
 - A running MongoDB to start the server (the tests do not need one, see Test).
 
 ## Install

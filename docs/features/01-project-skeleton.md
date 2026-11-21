@@ -254,7 +254,7 @@ One commit per TDD cycle (test and implementation together), in this order. Noth
 - [x] 7. `authenticate` and `requireRole` with their tests (plus `src/types/auth.ts`, `src/types/express.d.ts` and the `ts-node.files` option). `feat:`
 - [x] 8. Database connection and `server.ts`, with the integration tests. `feat:`
 - [x] 9. Minimal real run commands in `README.md` and in CLAUDE.md section 9, **only after** the commands have really been run. The full README comes later. `docs:`
-- [ ] 10. Review before committing (CLAUDE.md section 5): findings only, reported to the team. Nothing is written into `REVIEW_LOG.md` in this step.
+- [x] 10. Review before committing (CLAUDE.md section 5): findings only, reported to the team. Nothing is written into `REVIEW_LOG.md` in this step. (Done by the AI agent; the team decided which findings to fix. The `REVIEW_LOG.md` entry is still to be written.)
 
 ## Plan review
 
@@ -271,16 +271,16 @@ The PDF is one page. It was read on 2026-11-20 and compared with SPEC sections 1
 
 ### Gaps and risks in this plan
 
-1. **SPEC section 10 vs 7.** The skeleton is described in SPEC section 7 (architecture), and section 10 only has one sentence on it. Task 1 also fixes the "(4.5)" reference that should be "(4.6)".
-2. **`config/env.ts` validates at import.** Any test that imports it needs the environment set first. This is handled by `tests/setup/env.ts`, but a forgotten setup shows up as a confusing failure at import time. The `parseEnv` tests avoid it by never importing the validated `env` value.
-3. **Library versions are not fixed.** Zod 3 and Zod 4 differ in some APIs (for example `.strict()` versus `z.strictObject`). The Zod, `mongoose` and `jsonwebtoken` versions are chosen at install time and recorded in the Result section.
-4. **`ts-node` and a very new Node.** Node v26.13.0 is installed locally. `ts-node` and `ts-jest` are not verified on this version. If it breaks, that is a risk for the dev script and for `jest.config.ts`. The README must state the Node version that was really used. If a library does not work, the work stops and the options are reported; no library is swapped without a decision.
-5. **`mongodb-memory-server` downloads a MongoDB binary on first run.** This needs network access and has not been verified on this machine. It also adds time to the first test run.
-6. **The skeleton does not test the permission matrix.** That matrix needs real routes. `authenticate` and `requireRole` are covered here only with test-local apps. The matrix tests belong to the movies and reviews features, and nothing in this feature may claim otherwise.
-7. **`GET /health` does not check MongoDB.** It only shows that the process answers. This is intended, but the name could suggest more. The endpoint table says so explicitly.
-8. **CLAUDE.md is changed by this feature** (task 1, one line in section 3). CLAUDE.md is below `SPEC.md` in the order of authority, and the change only records a decision the team has just made, so no conflict arises. The teammate reviewing the PR should see this change explicitly.
-9. **Not decided and not in this feature:** whether unknown query parameters are rejected (the movies feature decides), CORS, `helmet` and rate limiting (not in SPEC and would need new dependencies), graceful shutdown, request logging.
-10. **Commands in README and CLAUDE.md section 9** may only be written after they have actually run (task 9). `npm run dev` and `npm start` need a reachable MongoDB; if none is available they are reported as not verified.
+1. **SPEC section 10 vs 7.** The skeleton is described in SPEC section 7 (architecture), and section 10 only has one sentence on it. Task 1 also fixes the "(4.5)" reference that should be "(4.6)". *Status: resolved in task 1.*
+2. **`config/env.ts` validates at import.** Any test that imports it needs the environment set first. This is handled by `tests/setup/env.ts`, but a forgotten setup shows up as a confusing failure at import time. The `parseEnv` tests avoid it by never importing the validated `env` value. *Status: mitigated by `tests/setup/env.ts`; still worth knowing when a new test imports `env`.*
+3. **Library versions are not fixed.** Zod 3 and Zod 4 differ in some APIs (for example `.strict()` versus `z.strictObject`). The Zod, `mongoose` and `jsonwebtoken` versions are chosen at install time and recorded in the Result section. *Status: resolved; the installed versions are in the Result section.*
+4. **`ts-node` and a very new Node.** Node v26.13.0 is installed locally. `ts-node` and `ts-jest` are not verified on this version. If it breaks, that is a risk for the dev script and for `jest.config.ts`. The README must state the Node version that was really used. If a library does not work, the work stops and the options are reported; no library is swapped without a decision. *Status: resolved. `npm test`, `typecheck`, `lint` and `build` pass on Node 22.23.5, 24.22.3 and 26.13.0; `npm run dev` was checked by hand by the author. The README states the versions.*
+5. **`mongodb-memory-server` downloads a MongoDB binary on first run.** This needs network access and has not been verified on this machine. It also adds time to the first test run. *Status: resolved. Measured: the first run with an empty cache took 85 s (binary 72-77 MB); with a cached binary the integration suite takes about 1 s. The `beforeAll` hook has a 120 s timeout.*
+6. **The skeleton does not test the permission matrix.** That matrix needs real routes. `authenticate` and `requireRole` are covered here only with test-local apps. The matrix tests belong to the movies and reviews features, and nothing in this feature may claim otherwise. *Status: still open by design; it belongs to the movies and reviews features.*
+7. **`GET /health` does not check MongoDB.** It only shows that the process answers. This is intended, but the name could suggest more. The endpoint table says so explicitly. *Status: unchanged by design; stated in the API table and in the README.*
+8. **CLAUDE.md is changed by this feature.** The changes are in section 3 (the D42 layer exception and the Code style subsection), section 6 (the commit message rule) and section 9 (the real commands). CLAUDE.md is below `SPEC.md` in the order of authority; each change records a rule the team asked for, so no conflict arises. The teammate reviewing the PR should check these changes explicitly.
+9. **Not decided and not in this feature:** whether unknown query parameters are rejected (the movies feature decides), CORS, `helmet` and rate limiting (not in SPEC and would need new dependencies), graceful shutdown, request logging. *Status: still open. (The `X-Powered-By` header was disabled in the review fixes; `helmet` stays out of scope.)*
+10. **Commands in README and CLAUDE.md section 9** may only be written after they have actually run (task 9). `npm run dev` and `npm start` need a reachable MongoDB; if none is available they are reported as not verified. *Status: resolved. The author checked `npm run dev` and `npm run build && npm start` by hand with a real `.env` and a local MongoDB; the other scripts were run by the agent.*
 11. **Poppler was installed on this machine** (`brew install poppler`, outside the repository) so that the assignment PDF could be read. It is not a project dependency and is not part of the repository.
 
 12. **Mongoose cannot connect inside Jest without a workaround (found while installing, decided by the team).**
@@ -295,7 +295,7 @@ The PDF is one page. It was read on 2026-11-20 and compared with SPEC sections 1
     - *Decision (task 5, team answer "B: generic 400"):* in `errorHandler`, after the `AppError` and body-parser cases, any error whose `status` or `statusCode` is an integer from 400 to 499 becomes `400 VALIDATION_ERROR` with the fixed message "Bad request". It is not logged as an error, and the original message is not echoed because it can contain the client's input. Errors without such a status, with a 5xx status, with a non-integer or string status stay `500 INTERNAL_ERROR`. No new status code and no new error code are introduced. This **extends** `SPEC.md` section 5.4, which lists only validation failures, malformed ids, invalid query parameters and unknown body fields; it is recorded in `SPEC.md` as D43 (and as D44 for the malformed and oversized JSON body cases). A 415 becomes 400, consistent with the oversized body decision (413 → 400).
     - *Rejected:* keeping the 500 (client mistakes reported and logged as server errors); keeping the original status (adds 415 and similar codes that SPEC 5.4 does not have, so it needs a SPEC change); matching only the percent-decode message (depends on Express's message text).
     - *Tested:* in `tests/unit/errorHandler.test.ts` with plain errors (`status`/`statusCode` 400, 415, 404, 499 → 400; 500, 399, `"400"`, `NaN`, `400.5` → 500) with the real Express percent-decode error through a test-local app that has a route with a parameter, and with the real body-parser error for an unsupported `Content-Encoding` (status 415) through a test-local app with `express.json()`. A real route with parameters arrives with the movies feature.
-14. **`server.ts` does not handle a listen error (low severity).** If `listen` fails, for example `EADDRINUSE` when the port is taken, the process crashes with a raw stack trace instead of a clear message and exit code 1. No code was changed. To be considered in the task 10 review.
+14. **`server.ts` did not handle a listen error (low severity; found in the task 10 review, fixed).** If `listen` failed, for example with `EADDRINUSE` when the port is taken, Node printed a raw stack trace. The exit code was already 1 (checked); only the clear message was missing. Fixed in commit `a759fc9`: `server.ts` prints one clear line and exits with code 1. The message functions in `src/utils/startupMessages.ts` are covered by unit tests; the exit codes and the real start-up were checked by hand with the port taken and with an unreachable URI.
 
 ### Open questions
 
@@ -303,4 +303,20 @@ None open. All questions raised in the planning review were answered by the team
 
 ## Result
 
-Not started. Fill in after the implementation, with real results only.
+Status stays "in progress" until the review is recorded in `REVIEW_LOG.md` and the pull request is merged.
+
+**Delivered (tasks 1-10):** the folder structure by layer; `createApp()` and `server.ts`; validated environment (`parseEnv`, `env`); custom error classes and the central `errorHandler` (with `notFound` and `asyncHandler`); the `validate`, `authenticate` and `requireRole` middleware; public `GET /health`; the database connection helpers; the Jest setup with `mongodb-memory-server`; a minimal README and CLAUDE.md section 9. There is no seed command, no Swagger and no endpoint other than `GET /health`.
+
+**Verification**
+- After the review fixes: 11 test suites, 168 tests. `npm test`, `npm run typecheck`, `npm run lint` and `npm run build` all exit 0 on Node 22.23.5, 24.22.3 and 26.13.0. `node_modules` was installed on Node 26.13.0; a clean install on 22 or 24 was not tried.
+- Coverage (run once, outside the repository): 100% of statements and lines and 98.9% of branches over the files that the tests load. `server.ts` is not loaded by any test.
+- The first test run with an empty `mongodb-memory-server` cache took 85 s (the download); runs with a cached binary take about 1 s for the integration suite.
+- Installed versions: express 4.22.3, mongoose 9.12.2, zod 4.6.7, jsonwebtoken 9.0.3, typescript 6.0.3, ts-node 10.9.2, nodemon 3.1.14, jest 30.5.2, ts-jest 29.4.15, eslint 10.15.0, typescript-eslint 8.73.0, supertest 7.3.2, mongodb-memory-server 11.3.0.
+
+**Checked by hand**
+- By the author: `npm run dev`, and `npm run build && npm start`, with a real `.env` and a local MongoDB; `GET /health` returned `200 {"status":"ok"}`.
+- By the AI agent: the built server started with the variables passed in the shell and answered `GET /health`; it exited with code 1 with a clear line when the port was taken and when the MongoDB URI was unreachable (a fake password in the URI did not appear in the output); an invalid environment exits with code 1; `npm start` without a `.env` fails with `node: .env: not found`.
+
+**Review (task 10):** done by the AI agent, which also wrote most of the code, so it is not independent; the teammate's pull request review is still needed. Fixed after the review: the `X-Powered-By` header (`c63eb62`), the listen error and the start-up messages (`a759fc9`), the `.gitkeep` files (`60dd152`), extra coverage tests (`1651129`). Not fixed by decision: the stack trace printed for an invalid environment, `--env-file-if-exists`, and the process notes (earlier commits carry a `Co-Authored-By` trailer; the message of `eea5819` has the older SPEC wording).
+
+**Not verified:** Windows and Linux; `npm audit`; a clean `npm install` on Node 22 or 24.
