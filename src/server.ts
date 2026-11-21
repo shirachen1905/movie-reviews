@@ -1,19 +1,24 @@
 import { createApp } from './app';
 import { env } from './config/env';
 import { connectDatabase } from './config/database';
+import { connectionFailureMessage, listenFailureMessage } from './utils/startupMessages';
 
 const start = async (): Promise<void> => {
   try {
     await connectDatabase(env.MONGODB_URI);
   } catch (error) {
-    // Log only the error name: the URI can contain credentials and must never be printed.
-    const name = error instanceof Error ? error.name : 'Error';
-    console.error(`Could not connect to MongoDB (${name}). Check MONGODB_URI and that the database is running.`);
+    console.error(connectionFailureMessage(error));
     process.exit(1);
   }
 
-  createApp().listen(env.PORT, () => {
+  const server = createApp().listen(env.PORT, () => {
     console.log(`Server listening on port ${env.PORT}`);
+  });
+
+  // For example EADDRINUSE: without this handler Node prints a raw stack trace.
+  server.on('error', (error) => {
+    console.error(listenFailureMessage(error, env.PORT));
+    process.exit(1);
   });
 };
 
