@@ -1,4 +1,4 @@
-import { ConflictError } from '../errors';
+import { ConflictError, UnauthorizedError } from '../errors';
 import { DuplicateKeyError } from '../repositories/DuplicateKeyError';
 import type { UserRecord, UserRepository } from '../repositories/user.repository';
 import type { PasswordHasher } from '../utils/password';
@@ -13,6 +13,11 @@ export interface RegisterInput {
   password: string;
 }
 
+export interface LoginInput {
+  email: string;
+  password: string;
+}
+
 /** The repository methods the service needs, so unit tests can pass a small fake. */
 export type AuthUserRepository = Pick<UserRepository, 'create' | 'findByEmail' | 'findByUsername'>;
 
@@ -20,6 +25,13 @@ const DUPLICATE_MESSAGES: Record<string, string> = {
   email: 'Email is already registered',
   username: 'Username is already taken',
 };
+
+const INVALID_LOGIN = 'Invalid email or password';
+
+// A real bcrypt hash (cost 10) of a random value nobody knows. Login compares against it when the
+// email is unknown, so that case takes as long as a wrong password and the timing does not reveal
+// whether the email exists (plan 02, N3). It can never match, and it is not a secret.
+const DUMMY_HASH = '$2b$10$D8K/MlvuQX2qqbp6v4V7keavGKbSbOfgkmRAol2Pi5mFXPM.xg/Cy';
 
 // An allowlist, not "everything but the hash": a field added to UserRecord later stays private
 // until it is added here on purpose.
@@ -65,5 +77,20 @@ export class AuthService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Returns an access token for the right email and password. Any mistake gives the same
+   * UnauthorizedError, so the response never tells whether the email exists (SPEC 5.4).
+   */
+  async login(input: LoginInput): Promise<string> {
+    const user = await this.users.findByEmail(input.email);
+    const passwordMatches = await this.hasher.compare(input.password, user?.passwordHash ?? DUMMY_HASH);
+
+    if (!user || !passwordMatches) {
+      throw new UnauthorizedError(INVALID_LOGIN);
+    }
+
+    return this.signToken({ id: user.id, role: user.role });
   }
 }

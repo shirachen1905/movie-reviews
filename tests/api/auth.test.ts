@@ -1,8 +1,15 @@
+import express from 'express';
+import jwt, { type JwtPayload } from 'jsonwebtoken';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import { createApp } from '../../src/app';
 import { connectDatabase, disconnectDatabase } from '../../src/config/database';
+import { env } from '../../src/config/env';
+import { authenticate } from '../../src/middlewares/authenticate';
+import { errorHandler } from '../../src/middlewares/errorHandler';
 import { UserModel } from '../../src/models/user.model';
+import { UserRepository } from '../../src/repositories/user.repository';
+import { passwordHasher } from '../../src/utils/password';
 import { MONGO_START_TIMEOUT_MS, startMongoServer, stopMongoServer, testConnectOptions } from '../setup/mongo';
 
 const app = createApp();
@@ -195,6 +202,133 @@ describe('auth API', () => {
 
         expect(results.map((res) => res.status).sort()).toEqual([201, 409]);
         expect(await UserModel.countDocuments()).toBe(1);
+      });
+    });
+  });
+
+  describe('POST /auth/login', () => {
+    const CREDENTIALS = { email: VALID.email, password: VALID.password };
+    const INVALID_LOGIN = { error: { code: 'UNAUTHORIZED', message: 'Invalid email or password' } };
+
+    const login = (body: unknown) => request(app).post('/auth/login').send(body as object);
+
+    let userId: string;
+
+    beforeEach(async () => {
+      userId = (await register(VALID)).body.id;
+    });
+
+    it('returns 200 with only the access token (D45)', async () => {
+      const res = await login(CREDENTIALS);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ accessToken: expect.any(String) });
+    });
+
+    it('signs a 1-hour HS256 token with the user id and role "user"', async () => {
+      const { accessToken } = (await login(CREDENTIALS)).body;
+
+      const payload = jwt.verify(accessToken, env.JWT_SECRET, { algorithms: ['HS256'] }) as JwtPayload;
+      expect(payload.sub).toBe(userId);
+      expect(payload.role).toBe('user');
+      expect(payload.exp! - payload.iat!).toBe(3600);
+    });
+
+    it('gives role "admin" to an admin (created outside the API, D5)', async () => {
+      await new UserRepository().create({
+        username: 'the_admin',
+        email: 'admin@example.com',
+        passwordHash: await passwordHasher.hash('admin password'),
+        role: 'admin',
+      });
+
+      const { accessToken } = (await login({ email: 'admin@example.com', password: 'admin password' })).body;
+
+      expect((jwt.decode(accessToken) as JwtPayload).role).toBe('admin');
+    });
+
+    it('accepts the email in another letter case and with spaces around it', async () => {
+      const res = await login({ ...CREDENTIALS, email: '  FAN@Example.com ' });
+
+      expect(res.status).toBe(200);
+    });
+
+    it('gives a token that the authenticate middleware accepts', async () => {
+      const { accessToken } = (await login(CREDENTIALS)).body;
+      const probe = express();
+      probe.get('/me', authenticate, (req, res) => {
+        res.json(req.user);
+      });
+      probe.use(errorHandler);
+
+      const res = await request(probe).get('/me').set('Authorization', `Bearer ${accessToken}`);
+
+      expect(res.body).toEqual({ id: userId, role: 'user' });
+    });
+
+    describe('wrong credentials (SPEC 5.4: one generic message)', () => {
+      it('returns 401 for a wrong password', async () => {
+        const res = await login({ ...CREDENTIALS, password: 'wrong horse' });
+
+        expect(res.status).toBe(401);
+        expect(res.body).toEqual(INVALID_LOGIN);
+      });
+
+      it('returns the identical 401 for an unknown email', async () => {
+        const res = await login({ ...CREDENTIALS, email: 'nobody@example.com' });
+
+        expect(res.status).toBe(401);
+        expect(res.body).toEqual(INVALID_LOGIN);
+      });
+
+      it('does not trim the password', async () => {
+        const res = await login({ ...CREDENTIALS, password: ` ${VALID.password} ` });
+
+        expect(res.status).toBe(401);
+      });
+
+      it.each([
+        ['a password shorter than the registration rule', 'short'],
+        ['an email that is not an email', 'not-an-email'],
+      ])('returns 401, not 400, for %s (plan 02, N4)', async (_name, value) => {
+        const body = value === 'short' ? { ...CREDENTIALS, password: value } : { ...CREDENTIALS, email: value };
+
+        const res = await login(body);
+
+        expect(res.status).toBe(401);
+        expect(res.body).toEqual(INVALID_LOGIN);
+      });
+    });
+
+    describe('validation', () => {
+      it.each(['email', 'password'])('requires %s', async (field) => {
+        const body: Record<string, unknown> = { ...CREDENTIALS };
+        delete body[field];
+
+        const res = await login(body);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.details).toEqual([expect.objectContaining({ field })]);
+      });
+
+      it.each([
+        ['an empty email', { email: '' }, 'email'],
+        ['an empty password', { password: '' }, 'password'],
+        ['a non-string password', { password: 12345678 }, 'password'],
+        ['an email object (NoSQL operator)', { email: { $gt: '' } }, 'email'],
+        ['a password object (NoSQL operator)', { password: { $ne: null } }, 'password'],
+      ])('rejects %s', async (_name, change, field) => {
+        const res = await login({ ...CREDENTIALS, ...change });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.details).toEqual([expect.objectContaining({ field })]);
+      });
+
+      it('rejects an unknown field', async () => {
+        const res = await login({ ...CREDENTIALS, role: 'admin' });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.details).toContainEqual({ field: 'role', message: 'Unknown field' });
       });
     });
   });

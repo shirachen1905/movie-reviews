@@ -19,3 +19,15 @@ export const registerBodySchema = z.strictObject({
 });
 
 export type RegisterBody = z.infer<typeof registerBodySchema>;
+
+/**
+ * POST /auth/login. Loose on purpose (plan 02, N4): only non-empty strings are required, and the
+ * registration rules are not repeated, so a wrong value gives 401 rather than revealing the
+ * password policy. The email is normalized like at registration so letter case does not matter.
+ */
+export const loginBodySchema = z.strictObject({
+  email: z.string().trim().toLowerCase().min(1, 'Required'),
+  password: z.string().min(1, 'Required'),
+});
+
+export type LoginBody = z.infer<typeof loginBodySchema>;

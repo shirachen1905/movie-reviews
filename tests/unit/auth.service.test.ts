@@ -1,4 +1,4 @@
-import { ConflictError } from '../../src/errors';
+import { ConflictError, UnauthorizedError } from '../../src/errors';
 import { DuplicateKeyError } from '../../src/repositories/DuplicateKeyError';
 import type { NewUser, UserRecord } from '../../src/repositories/user.repository';
 import { AuthService, type AuthUserRepository } from '../../src/services/auth.service';
@@ -105,5 +105,43 @@ describe('AuthService.register', () => {
     users.create.mockRejectedValue(failure);
 
     await expect(service.register(INPUT)).rejects.toBe(failure);
+  });
+});
+
+describe('AuthService.login', () => {
+  const CREDENTIALS = { email: 'fan@example.com', password: 'correct horse' };
+  const INVALID_LOGIN = new UnauthorizedError('Invalid email or password');
+
+  it('returns the token signed with the user id and role, and nothing else', async () => {
+    const { service, users, signToken } = makeService();
+    users.findByEmail.mockResolvedValue({ ...STORED, role: 'admin' });
+
+    await expect(service.login(CREDENTIALS)).resolves.toBe('signed-token');
+    expect(users.findByEmail).toHaveBeenCalledWith('fan@example.com');
+    expect(signToken).toHaveBeenCalledWith({ id: STORED.id, role: 'admin' });
+  });
+
+  it('throws UnauthorizedError for a wrong password and signs nothing', async () => {
+    const { service, users, signToken } = makeService();
+    users.findByEmail.mockResolvedValue(STORED);
+
+    await expect(service.login({ ...CREDENTIALS, password: 'wrong horse' })).rejects.toEqual(INVALID_LOGIN);
+    expect(signToken).not.toHaveBeenCalled();
+  });
+
+  it('throws the same UnauthorizedError for an unknown email', async () => {
+    const { service, signToken } = makeService();
+
+    await expect(service.login(CREDENTIALS)).rejects.toEqual(INVALID_LOGIN);
+    expect(signToken).not.toHaveBeenCalled();
+  });
+
+  it('still compares the password against a real cost-10 bcrypt hash when the email is unknown (N3)', async () => {
+    const { service, hasher } = makeService();
+
+    await expect(service.login(CREDENTIALS)).rejects.toBeInstanceOf(UnauthorizedError);
+
+    expect(hasher.compare).toHaveBeenCalledTimes(1);
+    expect(hasher.compare).toHaveBeenCalledWith('correct horse', expect.stringMatching(/^\$2b\$10\$[./A-Za-z0-9]{53}$/));
   });
 });
