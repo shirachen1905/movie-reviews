@@ -1,7 +1,7 @@
 # 02 — Users, registration and login
 
 - Owner: Person A (roniY)
-- Status: planned
+- Status: in progress
 - Related SPEC sections: 3, 4.1, 5.1, 5.3, 5.4, 5.5, 6, 7, 8, 11, 14 (D1, D5, D16, D23–D28, D31–D39)
 
 ## Goal
@@ -77,7 +77,7 @@ Errors: `400` for a missing field, a non-string value or an unknown field; `401 
 | `src/utils/password.ts` | `passwordHasher = { hash, compare }` on top of `bcrypt`, cost 10 |
 | `src/utils/token.ts` | `signAccessToken({ id, role })`: `jwt.sign({ role }, env.JWT_SECRET, { algorithm: 'HS256', subject: id, expiresIn: env.JWT_EXPIRES_IN })` |
 | `src/validators/auth.schemas.ts` (Q3) | Zod `registerBodySchema`, `loginBodySchema` (`z.strictObject`) |
-| `src/controllers/auth.controller.ts` | HTTP only: calls the service, sends `201` or `200`. Uses `toPublicUser` so `passwordHash` can never leak |
+| `src/controllers/auth.controller.ts` | HTTP only: calls the service, sends `201` or `200`. *(Changed in task 5: `toPublicUser` lives in `AuthService`, which returns a `PublicUser`, so no caller ever receives the hash. It is an allowlist of fields.)* |
 | `src/routes/auth.routes.ts` | `POST /auth/register`, `POST /auth/login` with `validate(...)` and `asyncHandler` |
 | `src/container.ts` | Builds `UserRepository`, `AuthService`, the auth controller (N6) |
 | `src/routes/index.ts` | Mounts the auth router |
@@ -119,13 +119,13 @@ API and integration tests need MongoDB: they use the existing `tests/setup/mongo
 
 One commit per TDD cycle. Nothing is committed or pushed until roniY asks.
 
-- [ ] 1. `docs:` this plan; `SPEC.md`: bcrypt confirmed in section 11; the login response body recorded (section 5.1, section 14, new decision D45); usernames unique ignoring case (section 4.1, new decision D46); password length in UTF-8 bytes (section 5.5, D28 amended).
-- [ ] 2. `chore:` install `bcrypt` and `@types/bcrypt`.
-- [ ] 3. `feat:` User model and repository with the integration tests.
-- [ ] 4. `feat:` password hasher and token signer with unit tests.
-- [ ] 5. `feat:` register: API tests, schemas, controller, service, container, routes; service unit tests.
-- [ ] 6. `feat:` login: same order.
-- [ ] 7. `docs:` README (auth endpoints, role change after re-login).
+- [x] 1. `docs:` this plan; `SPEC.md`: bcrypt confirmed in section 11; the login response body recorded (section 5.1, section 14, new decision D45); usernames unique ignoring case (section 4.1, new decision D46); password length in UTF-8 bytes (section 5.5, D28 amended).
+- [x] 2. `chore:` install `bcrypt` and `@types/bcrypt`.
+- [x] 3. `feat:` User model and repository with the integration tests.
+- [x] 4. `feat:` password hasher and token signer with unit tests.
+- [x] 5. `feat:` register: API tests, schemas, controller, service, container, routes; service unit tests.
+- [x] 6. `feat:` login: same order.
+- [x] 7. `docs:` README (auth endpoints, role change after re-login).
 - [ ] 8. Review before committing (CLAUDE.md section 5), findings only; then `REVIEW_LOG.md`.
 
 ## Plan review

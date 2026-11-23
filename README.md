@@ -2,7 +2,7 @@
 
 A RESTful backend API for a movie review system, built with Node.js, Express, TypeScript, and MongoDB.
 
-**Status:** project skeleton only. The only endpoint so far is `GET /health`. Register, login, movies, reviews, Swagger and sample data are planned (see [SPEC.md](SPEC.md)).
+**Status:** the project skeleton and users (register and login) are done. Movies, reviews, Swagger and sample data are planned (see [SPEC.md](SPEC.md)).
 
 ## Requirements
 
@@ -47,6 +47,24 @@ Check that it is up: `curl http://localhost:3000/health` returns `{"status":"ok"
 
 `npm run dev` and `npm start` need a real `.env` (the scripts use `--env-file=.env`) and a reachable MongoDB.
 
+## API
+
+| Method and path | Who | Success |
+|---|---|---|
+| `GET /health` | anyone | `200` `{ "status": "ok" }` |
+| `POST /auth/register` | anyone | `201` with the new user (`id`, `username`, `email`, `role`, `createdAt`, `updatedAt`) |
+| `POST /auth/login` | anyone | `200` `{ "accessToken": "<jwt>" }` |
+
+Register body: `{ "username", "email", "password" }`. Rules: `username` 3–30 English letters, digits or `_`, unique ignoring letter case; `email` valid, stored lowercase, unique; `password` 8–72 bytes in UTF-8 (the same as characters for English text), used exactly as typed. Any other field, including `role`, is rejected with `400`. A taken email or username gives `409`.
+
+Login body: `{ "email", "password" }`. A wrong email or password gives `401` with one generic message.
+
+### Authentication
+
+- Send the token as `Authorization: Bearer <token>`. It is valid for `JWT_EXPIRES_IN` (default 1 hour). There is no refresh token: log in again.
+- Registration always creates a `user`. There is no API to create or promote an admin. The first admin is created outside the API (the seed command, still to come).
+- The token carries the user id and role, and the server does not look the user up on each request. **A role changed directly in the database applies only after the user logs in again.**
+
 ## Test
 
 ```bash
@@ -55,7 +73,7 @@ npm run typecheck    # tsc --noEmit, includes the tests
 npm run lint         # ESLint
 ```
 
-Integration tests use `mongodb-memory-server`, so no local MongoDB is needed. **The first run downloads a mongod binary (about 75 MB) and can take over a minute** (85 seconds on the first run here). Later runs take about 1 second for that suite.
+Integration tests and the auth API tests use `mongodb-memory-server`, so no local MongoDB is needed. **The first run downloads a mongod binary (about 75 MB) and can take over a minute** (85 seconds on the first run here). Later runs take about 1 second for that suite.
 
 ## Architecture
 
@@ -80,24 +98,26 @@ src/
   app.ts            builds the Express app (no port, no database)
   server.ts         connects to MongoDB, then listens
   config/           env.ts (validated environment), database.ts
-  routes/           index.ts, health.routes.ts
-  controllers/      health.controller.ts
-  services/         (empty so far)
-  repositories/     (empty so far)
-  models/           (empty so far)
+  container.ts      wires repositories into services and services into controllers
+  routes/           index.ts, health.routes.ts, auth.routes.ts
+  controllers/      health.controller.ts, auth.controller.ts
+  services/         auth.service.ts (register, login)
+  repositories/     user.repository.ts, DuplicateKeyError.ts
+  models/           user.model.ts
+  validators/       Zod request schemas (auth.schemas.ts)
   middlewares/      authenticate, requireRole, validate, errorHandler, notFound
   errors/           custom error classes
   types/            auth types, Express request typing
-  utils/            asyncHandler
+  utils/            asyncHandler, password (bcrypt), token (JWT signing)
 tests/
-  api/              HTTP tests with supertest, no database
-  unit/             middleware, config and error tests
+  api/              HTTP tests with supertest (the auth tests use mongodb-memory-server)
+  unit/             middleware, config, error, service and utility tests
   integration/      tests against mongodb-memory-server
   setup/            test environment and MongoDB helper
 ```
 
 ## Not available yet
 
-There is no seed command, no Swagger UI and no endpoint other than `GET /health`.
+There is no seed command and no Swagger UI, so there is no admin user yet.
 
-**Planned:** users with register and login, movies, reviews with rating counters, sample data (at least 10 movies and 30 reviews), and Swagger documentation.
+**Planned:** movies, reviews with rating counters, sample data (at least 10 movies and 30 reviews, with the first admin), and Swagger documentation.
