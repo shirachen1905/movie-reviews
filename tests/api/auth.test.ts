@@ -281,6 +281,19 @@ describe('auth API', () => {
         expect(res.body).toEqual(INVALID_LOGIN);
       });
 
+      it('returns 401 for the right 72-byte password with extra characters after it (review 2, finding 1)', async () => {
+        // bcrypt ignores everything after byte 72, so without a check this would log in.
+        const password = 'p'.repeat(72);
+        await register({ ...VALID, username: 'long_pass', email: 'long@example.com', password });
+
+        const exact = await login({ email: 'long@example.com', password });
+        const longer = await login({ email: 'long@example.com', password: `${password}EXTRA` });
+
+        expect(exact.status).toBe(200);
+        expect(longer.status).toBe(401);
+        expect(longer.body).toEqual(INVALID_LOGIN);
+      });
+
       it('does not trim the password', async () => {
         const res = await login({ ...CREDENTIALS, password: ` ${VALID.password} ` });
 

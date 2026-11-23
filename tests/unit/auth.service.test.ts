@@ -136,6 +136,32 @@ describe('AuthService.login', () => {
     expect(signToken).not.toHaveBeenCalled();
   });
 
+  it('throws UnauthorizedError for a password over 72 bytes even if the hasher says it matches (review 2, finding 1)', async () => {
+    const { service, users, hasher, signToken } = makeService();
+    users.findByEmail.mockResolvedValue(STORED);
+    // Like bcrypt, which compares only the first 72 bytes.
+    hasher.compare.mockResolvedValue(true);
+
+    await expect(service.login({ ...CREDENTIALS, password: 'p'.repeat(73) })).rejects.toEqual(INVALID_LOGIN);
+    expect(signToken).not.toHaveBeenCalled();
+  });
+
+  it('accepts a password of exactly 72 bytes', async () => {
+    const { service, users, hasher } = makeService();
+    users.findByEmail.mockResolvedValue(STORED);
+    hasher.compare.mockResolvedValue(true);
+
+    await expect(service.login({ ...CREDENTIALS, password: 'א'.repeat(36) })).resolves.toBe('signed-token');
+  });
+
+  it('still runs the comparison for a password over 72 bytes, so the timing is the same', async () => {
+    const { service, users, hasher } = makeService();
+    users.findByEmail.mockResolvedValue(STORED);
+
+    await expect(service.login({ ...CREDENTIALS, password: 'p'.repeat(73) })).rejects.toBeInstanceOf(UnauthorizedError);
+    expect(hasher.compare).toHaveBeenCalledTimes(1);
+  });
+
   it('still compares the password against a real cost-10 bcrypt hash when the email is unknown (N3)', async () => {
     const { service, hasher } = makeService();
 

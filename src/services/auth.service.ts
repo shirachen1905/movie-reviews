@@ -1,7 +1,7 @@
 import { ConflictError, UnauthorizedError } from '../errors';
 import { DuplicateKeyError } from '../repositories/DuplicateKeyError';
 import type { UserRecord, UserRepository } from '../repositories/user.repository';
-import type { PasswordHasher } from '../utils/password';
+import { MAX_PASSWORD_BYTES, utf8Bytes, type PasswordHasher } from '../utils/password';
 import type { TokenSigner } from '../utils/token';
 
 /** What the API may show about a user: everything except the password hash. */
@@ -86,8 +86,12 @@ export class AuthService {
   async login(input: LoginInput): Promise<string> {
     const user = await this.users.findByEmail(input.email);
     const passwordMatches = await this.hasher.compare(input.password, user?.passwordHash ?? DUMMY_HASH);
+    // bcrypt compares only the first 72 bytes, so "the right password plus anything" would match.
+    // Registration never accepts a longer password, so a longer one is always wrong. The check
+    // comes after the comparison so the timing stays the same (review 2, finding 1).
+    const tooLong = utf8Bytes(input.password) > MAX_PASSWORD_BYTES;
 
-    if (!user || !passwordMatches) {
+    if (!user || !passwordMatches || tooLong) {
       throw new UnauthorizedError(INVALID_LOGIN);
     }
 
