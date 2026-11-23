@@ -126,7 +126,7 @@ One commit per TDD cycle. Nothing is committed or pushed until roniY asks.
 - [x] 5. `feat:` register: API tests, schemas, controller, service, container, routes; service unit tests.
 - [x] 6. `feat:` login: same order.
 - [x] 7. `docs:` README (auth endpoints, role change after re-login).
-- [ ] 8. Review before committing (CLAUDE.md section 5), findings only; then `REVIEW_LOG.md`.
+- [x] 8. Review before committing (CLAUDE.md section 5), findings only; then `REVIEW_LOG.md` (Review 2).
 
 ## Plan review
 
@@ -149,4 +149,16 @@ None. Q1–Q4 were answered by roniY on 2026-11-23 (see the top of this plan).
 
 ## Result
 
-(Filled in after completion, with real results only.)
+Status stays "in progress" until the pull request is reviewed by the partner and merged.
+
+**Delivered (tasks 1-8):** the `User` model (unique email, username unique ignoring letter case), `UserRepository` with `DuplicateKeyError`, the bcrypt password hasher, the access token signer, `AuthService` (register, login), the auth controller, routes and Zod schemas in `src/validators/`, `src/container.ts`, and the README section on the API and authentication.
+
+**Verification (Node 22.23.1 on Windows only):** 17 test suites, 268 tests. `npm test`, `npm run typecheck`, `npm run lint` and `npm run build` all exit 0 at `3b520f5`. Other Node versions and other operating systems were not tried for this feature.
+
+**Order of work:** the integration tests (task 3), the hasher and signer tests (task 4) and the API tests (tasks 5 and 6) were written first and seen failing. The `AuthService` unit tests were written after the service. One register API test first passed without any route (it only checked what the response must not contain); a status check was added so it failed like the others.
+
+**Changed from the plan:** `toPublicUser` lives in `AuthService` instead of the controller (see the Design table). bcrypt was installed with npm 10.9.8, which drops the `libc` fields that npm 11 wrote into `package-lock.json`; they were restored so the lockfile only adds the new packages.
+
+**Review (task 8):** Review 2 in `REVIEW_LOG.md`, done by the AI agent, which also wrote the code, so it is not independent. Fixed: finding 1 (`3b520f5`, a login password longer than 72 bytes was accepted). Not fixed by decision of roniY: findings 2-7.
+
+**Not verified:** `npm run dev` and `npm start` with a real MongoDB were not run for this feature, so register and login were not tried by hand against a running server.

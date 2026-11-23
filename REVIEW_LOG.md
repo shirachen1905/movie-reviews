@@ -85,3 +85,26 @@ Evidence of the checks that were run: at `dbf612a`, `npm test` (147 tests), `typ
 Notes:
 - The review and the fixes are in this branch. This entry is recorded in this commit.
 - The earlier review of pull request #1 (initial specification) is not part of this entry.
+
+### Review 2 — Users, registration and login (feature 02), before the pull request
+
+- Date: 2026-11-23
+- Reviewer: Claude Opus 5.5 (AI agent, through Claude Code). The agent also wrote the code, so this review is not independent; the partner's pull request review is still needed. The decisions below were made by roniY.
+- Scope: branch `feature/auth`, the 7 commits after `7c763ac` up to and including `f95b6e4` (the tree that was reviewed). The tree was clean at the time.
+- Checklist: architecture, error handling, tests, coupling, environment variables, documentation, security
+
+| # | Severity | Location | Finding | Decision | Resolution |
+|---|---|---|---|---|---|
+| 1 | high | `src/validators/auth.schemas.ts:30`, `src/services/auth.service.ts` | Login had no upper limit on the password, and bcrypt compares only the first 72 bytes. For a user whose password is exactly 72 bytes, the right password followed by any extra text logged in. Confirmed with a direct bcrypt check before the fix. (Reported as "medium" in the review message; this log's scale puts a security problem at high.) | fixed | `3b520f5` fix: reject login passwords longer than 72 bytes. The service gives the same `401` for a password over 72 bytes, after the comparison so the timing is unchanged. The API test and the unit test for the bug were written first and seen failing. The 72-byte limit is now one constant shared by the register schema and the service. |
+| 2 | medium | `tests/api/auth.test.ts:200` | The test with two simultaneous registrations does not guarantee that the unique index (the race path) is what stops the second one; the pre-check may stop it instead. The race path is covered only by the `AuthService` unit test with a fake repository. | wontfix | Not fixed by decision of roniY. |
+| 3 | medium | `src/server.ts:8` | Mongoose builds the indexes in the background after connecting. If a build fails (for example a development database that already has two usernames differing only in letter case), the error is silent and uniqueness is not enforced. | wontfix | Not fixed by decision of roniY. The tests wait for `UserModel.init()`, so they are not affected. |
+| 4 | low | `docs/features/02-users-and-auth.md` (N3) | The login timing protection (N3) does not prevent finding out whether an email is registered, because registration answers `409` for a taken email (as SPEC 5.4 specifies). | wontfix | Not fixed by decision of roniY. |
+| 5 | medium | `POST /auth/login` | No rate limit on login, so passwords can be guessed without limit. Needs new code or a new dependency; not in SPEC. | wontfix | Not fixed by decision of roniY. |
+| 6 | low | `src/validators/auth.schemas.ts` | Messages are not uniform: a missing field gets Zod's default message ("Invalid input: expected string, received undefined"), an empty login field gets "Required". | wontfix | Not fixed by decision of roniY. |
+| 7 | low | `tests/api/auth.test.ts:294` | A ternary inside one parameterized test (N4) makes the test hard to read. | wontfix | Not fixed by decision of roniY. |
+| 8 | low | `REVIEW_LOG.md`, plan Result | The review entry and the Result section of the plan were missing. | fixed | Written in the commit that adds this entry. |
+
+Evidence of the checks that were run (Node 22.23.1 only, on Windows): at `f95b6e4`, `npm test` (264 tests), `typecheck`, `lint` and `build` exited 0. After the fix, at `3b520f5`, the same four commands exited 0 with 268 tests.
+
+Notes:
+- Nothing else was changed by this review.
