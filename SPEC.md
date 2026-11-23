@@ -89,7 +89,7 @@ General rule **[Decision]**: every collection has `createdAt` and `updatedAt` (M
 | Field | Notes |
 |---|---|
 | `id` | auto (`_id`), exposed as `id` |
-| `username` | unique, 3–30 chars, letters/digits/underscore, shown on reviews |
+| `username` | unique **ignoring letter case** (stored and shown as entered, D46), 3–30 chars, letters/digits/underscore, shown on reviews |
 | `email` | unique, valid format, stored lowercase, used to log in |
 | `passwordHash` | bcrypt; never returned by the API |
 | `role` | `user` \| `admin`, default `user` |
@@ -168,7 +168,7 @@ Director and cast are plain strings (no separate Person entity). Names are store
 Not included (decided): `GET /auth/me`, `GET /reviews/:id`, any endpoint to promote or delete users.
 Updates use `PATCH` (partial update). The lecturer's slides mention `PUT`; `PATCH` was chosen because partial updates are more convenient. The team should be ready to explain this choice.
 
-**[Open]** The exact response body of `POST /auth/login` and the default sort order of lists are fixed in the feature plans.
+`POST /auth/login` returns `{ "accessToken": "<jwt>" }` (D45). **[Open]** The default sort order of lists is fixed in the feature plans.
 
 ### 5.2 Search, sort and pagination for `GET /movies`
 
@@ -219,7 +219,7 @@ Updates use `PATCH` (partial update). The lecturer's slides mention `PUT`; `PATC
 
 ### 5.5 Validation rules
 **[Decision D28, D29, D31]**
-- Field limits are listed in section 4. Passwords: 8–72 characters (bcrypt limit), no composition rules.
+- Field limits are listed in section 4. Passwords: 8–72 bytes in UTF-8 (bcrypt reads only the first 72 bytes; for plain English text bytes and characters are the same), no composition rules, not trimmed (D28).
 - Names of the director and of cast members are cleaned before saving (spaces at the ends removed, repeated inner spaces collapsed). Duplicate cast names within one movie (case-insensitive) are rejected with `400`.
 - **Unknown fields in a request body are rejected with `400`** (no silent stripping), in particular fields such as `role`, `ratingSum`, `reviewCount`, `createdBy`, `createdAt`.
 - `PATCH` requires at least one valid field, and every provided value must still satisfy the rules above.
@@ -295,7 +295,7 @@ Four layers; a request goes through them in this order:
 ## 11. Technology stack and dependencies
 
 - **Lecturer's stack (required/taught):** Node.js, Express (the lecturer's slides use Express 4 types; verify the version at install time), TypeScript in `strict` mode, MongoDB with Mongoose, JWT, Jest with `ts-jest`, ESLint, `nodemon` with `ts-node`, Zod, Git and GitHub. Environment variables use Node's native `.env` support (as in the lecture), not `dotenv`.
-- **[Proposed] supporting libraries not named by the lecturer:** `supertest` (API tests), `bcrypt` (password hashing), `swagger-ui-express` (serving Swagger), `mongodb-memory-server` (tests). The team confirms these during review of this document.
+- **Supporting libraries not named by the lecturer:** `supertest` (API tests) and `mongodb-memory-server` (tests) — approved in feature 01; `bcrypt` (password hashing) — approved on 2026-11-23 for feature 02. **[Proposed]** `swagger-ui-express` (serving Swagger); the team confirms it with the Swagger decision.
 - Any other dependency requires explicit approval before it is added.
 
 ---
@@ -330,7 +330,7 @@ Alternatives that were considered and not chosen are listed with the reason.
 | D25 | Status code mapping in section 5.4 | Standard; generic login error; `403` for other people's resources. |
 | D26 | Single access token, 1 hour, `sub` and `role` in the token | Fewer moving parts. Refresh token deferred. |
 | D27 | Register returns the user; login returns the token | Clear two-step flow. |
-| D28 | Email, username and password rules | Length over composition rules for passwords; 72 is the bcrypt limit. |
+| D28 | Email, username and password rules. **Amended (2026-11-23):** password length is counted in UTF-8 bytes (8–72) | Length over composition rules for passwords; 72 is the bcrypt limit, and bcrypt counts bytes, so a password with non-English characters counted in characters could be silently cut. Rejected: counting characters (silent truncation); Argon2 (no 72-byte limit, but SPEC already chose bcrypt). |
 | D29 | Movie field limits in section 4.2 | Protects the database; gives clear test cases. |
 | D30 | Genre list of 18 values | See 4.6. |
 | D31 | Unknown request fields are rejected with `400` | Explicit feedback; blocks attempts to set internal fields. |
@@ -347,6 +347,8 @@ Alternatives that were considered and not chosen are listed with the reason.
 | D42 | Public `GET /health`, handled by a small controller **without a service or repository**; infrastructure endpoints such as `/health` are an exception to the "do not skip layers" rule (CLAUDE.md section 3) | The endpoint has no business rule and no data, so a service and a repository would be empty code with no behavior to test. It does not check the database; it only shows that the process answers. Rejected: routing it through an empty service and repository. |
 | D43 | Errors that Express or a library creates with a 4xx `status` or `statusCode` (for example a malformed percent-encoded path, or an unsupported `Content-Encoding`) become `400 VALIDATION_ERROR` with the fixed message "Bad request" and are not logged. Other unexpected errors stay `500`. Errors thrown on purpose by the API (`AppError`) keep their own status | These are client mistakes, not server errors. The fixed message does not echo the original one, which can contain the client's input. This extends section 5.4, which lists only validation failures, malformed ids, invalid query parameters and unknown body fields; no new status or error code is needed (a `415` becomes `400`, like a malformed or oversized request body, see D44). Rejected: keeping `500` (client mistakes reported and logged as server errors); keeping the original status (adds codes such as `415` that section 5.4 does not have); matching only the percent-decode message (depends on Express's message text). |
 | D44 | A request body that is not valid JSON gives `400 VALIDATION_ERROR` with the message "Malformed JSON body". A request body over the size limit (the Express default of 100 kb) gives `400 VALIDATION_ERROR` with the message "Request body too large" | Both are client mistakes. This extends section 5.4, which lists only validation failures, malformed ids, invalid query parameters and unknown body fields. No new status code is added. Rejected: `413` for the oversized body (a status code that section 5.4 does not have). |
+| D45 | `POST /auth/login` returns only `{ "accessToken": "<jwt>" }` | Simplest shape; the lifetime is inside the token (`exp`), and the user's details are not needed after login (no front end). Rejected: adding `tokenType` and `expiresIn`; adding the user object. |
+| D46 | Usernames are unique ignoring letter case, and stored as entered | `Movie_Fan` and `movie_fan` would look like the same person on reviews. Implemented with a case-insensitive unique index (MongoDB collation). Rejected: case-sensitive uniqueness (look-alike users); storing usernames in lowercase (the display would lose the user's spelling). |
 
 Numbering follows the questions of the design discussion. The details of search fields and sort tie-breaking that were discussed as separate questions are part of D17 and D18, so the log has no separate entries for them.
 
@@ -364,10 +366,10 @@ Numbering follows the questions of the design discussion. The details of search 
 | Refresh token | Not needed by this assignment. Add only if required; would add a field on the user and `refresh`/`logout` endpoints. |
 | Generic base controller | The lecturer shows one; decide when implementing whether it reduces duplication here. |
 | Where unrated movies appear when sorting by rating | Settle in the feature plan. |
-| Default sort order and login response body | Settle in the feature plans. |
+| Default sort order | Settle in the feature plans. (The login response body was settled in D45.) |
 | Express version | Verify at install time. |
 | Test database | Keep `mongodb-memory-server` or switch to a local MongoDB. |
-| Supporting libraries in section 11 | Team confirmation. |
+| Supporting libraries in section 11 | `swagger-ui-express` still to confirm with the Swagger decision. |
 
 ## 15. Future extensions (out of scope now)
 Refresh tokens; MongoDB transactions; endpoints to manage or promote users; `GET /auth/me`; `GET /reviews/:id`; fuzzy duplicate detection; cursor pagination; separate Person entities; soft delete; LLM review summaries and semantic search (later course topics).
