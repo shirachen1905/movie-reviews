@@ -1,4 +1,4 @@
-import { cleanName, normalizeTitle } from '../../src/utils/text';
+import { cleanName, escapeRegex, normalizeTitle } from '../../src/utils/text';
 
 describe('cleanName', () => {
   it('trims and collapses inner spaces, and keeps the letter case', () => {
@@ -31,5 +31,18 @@ describe('normalizeTitle', () => {
   it('keeps a title made of punctuation only, so two such titles stay different', () => {
     expect(normalizeTitle(' !!! ')).toBe('!!!');
     expect(normalizeTitle('???')).toBe('???');
+  });
+});
+
+describe('escapeRegex', () => {
+  it('makes every special character literal', () => {
+    const special = '.*+?^${}()|[]\\/-';
+
+    expect(new RegExp(`^${escapeRegex(special)}$`).test(special)).toBe(true);
+    expect(new RegExp(escapeRegex('.*')).test('anything')).toBe(false);
+  });
+
+  it('leaves ordinary text alone', () => {
+    expect(escapeRegex('ואלס Bashir 8')).toBe('ואלס Bashir 8');
   });
 });

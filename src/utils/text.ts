@@ -15,3 +15,6 @@ export const normalizeTitle = (title: string): string => {
   // A title such as "!!!" would become empty, and all such titles would count as duplicates.
   return withoutPunctuation || lowercase;
 };
+
+/** Makes user text safe to use inside a regular expression: every character is literal (SPEC 5.2). */
+export const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');

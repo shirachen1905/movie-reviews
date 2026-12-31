@@ -1,5 +1,6 @@
 import type { HydratedDocument } from 'mongoose';
-import { CASE_INSENSITIVE, UserModel, type UserDocument } from '../models/user.model';
+import { CASE_INSENSITIVE } from '../models/collation';
+import { UserModel, type UserDocument } from '../models/user.model';
 import type { Role } from '../types/auth';
 import { DuplicateKeyError, duplicateKeyField } from './DuplicateKeyError';
 

@@ -27,6 +27,7 @@ const setup = () => {
   const movies = {
     create: jest.fn().mockResolvedValue(RECORD),
     findById: jest.fn().mockResolvedValue(RECORD),
+    search: jest.fn().mockResolvedValue({ movies: [RECORD], total: 11 }),
     update: jest.fn().mockResolvedValue(RECORD),
     delete: jest.fn().mockResolvedValue(true),
   };
@@ -59,6 +60,17 @@ describe('MovieService', () => {
       createdAt: RECORD.createdAt,
       updatedAt: RECORD.updatedAt,
     });
+  });
+
+  it('list passes the search on and wraps the public movies with the page details', async () => {
+    const { movies, service } = setup();
+    const search = { filters: { year: 1996 }, sort: 'title', order: 'asc', page: 2, limit: 10 } as const;
+
+    const page = await service.list(search);
+
+    expect(movies.search).toHaveBeenCalledWith(search);
+    expect(page.meta).toEqual({ page: 2, limit: 10, total: 11, totalPages: 2 });
+    expect(page.data).toEqual([await service.getById(RECORD.id)]);
   });
 
   it('update recomputes the normalized title when the title changes', async () => {

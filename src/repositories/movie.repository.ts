@@ -1,6 +1,9 @@
-import type { HydratedDocument } from 'mongoose';
+import type { PipelineStage, QueryFilter, Types } from 'mongoose';
+import { CASE_INSENSITIVE } from '../models/collation';
 import { MovieModel, type MovieDocument } from '../models/movie.model';
-import type { Genre } from '../types/movie';
+import type { Genre, MovieSortField, SortOrder } from '../types/movie';
+import type { PageRequest } from '../utils/pagination';
+import { escapeRegex } from '../utils/text';
 import { DuplicateKeyError, duplicateKeyField } from './DuplicateKeyError';
 
 /** The fields that an edit may change. The counters and `createdBy` are left out on purpose. */
@@ -27,7 +30,23 @@ export interface MovieRecord extends NewMovie {
   updatedAt: Date;
 }
 
-const toRecord = (doc: HydratedDocument<MovieDocument>): MovieRecord => ({
+export interface MovieFilters {
+  title?: string;
+  director?: string;
+  actor?: string;
+  description?: string;
+  genre?: Genre;
+  year?: number;
+}
+
+export interface MovieSearch extends PageRequest {
+  filters: MovieFilters;
+  sort: MovieSortField;
+  order: SortOrder;
+}
+
+/** Accepts a Mongoose document and also the plain object that an aggregation returns. */
+const toRecord = (doc: MovieDocument & { _id: Types.ObjectId }): MovieRecord => ({
   id: doc._id.toString(),
   title: doc.title,
   titleNormalized: doc.titleNormalized,
@@ -50,6 +69,43 @@ const translateDuplicate = (error: unknown): unknown => {
   return field ? new DuplicateKeyError(field) : error;
 };
 
+/** Partial match that ignores letter case. The user's text is never read as a pattern. */
+const contains = (value: string) => ({ $regex: escapeRegex(value), $options: 'i' });
+
+/** All the given filters must match (SPEC D17). On `cast`, one matching name is enough. */
+const toMongoFilter = ({ title, director, actor, description, genre, year }: MovieFilters) => {
+  const filter: QueryFilter<MovieDocument> = {
+    ...(title !== undefined && { title: contains(title) }),
+    ...(director !== undefined && { director: contains(director) }),
+    ...(actor !== undefined && { cast: contains(actor) }),
+    ...(description !== undefined && { description: contains(description) }),
+    ...(genre !== undefined && { genres: genre }),
+    ...(year !== undefined && { releaseYear: year }),
+  };
+  return filter;
+};
+
+/** Every sort ends with the id, so equal values keep one order across pages (SPEC 5.2). */
+const sortStages = (sort: MovieSortField, order: SortOrder): PipelineStage[] => {
+  const direction = order === 'asc' ? 1 : -1;
+
+  if (sort !== 'averageRating') {
+    return [{ $sort: { [sort]: direction, _id: direction } }];
+  }
+
+  // The average is not stored (D12), so it is computed from the counters. `unrated` comes first
+  // and is always ascending: movies without reviews are last in both directions.
+  return [
+    {
+      $set: {
+        unrated: { $eq: ['$reviewCount', 0] },
+        average: { $cond: [{ $eq: ['$reviewCount', 0] }, null, { $divide: ['$ratingSum', '$reviewCount'] }] },
+      },
+    },
+    { $sort: { unrated: 1, average: direction, _id: direction } },
+  ];
+};
+
 /** The only place that reads or writes movies in MongoDB. */
 export class MovieRepository {
   /** Throws DuplicateKeyError when the normalized title and year already exist. */
@@ -64,6 +120,23 @@ export class MovieRepository {
   async findById(id: string): Promise<MovieRecord | null> {
     const doc = await MovieModel.findById(id);
     return doc ? toRecord(doc) : null;
+  }
+
+  /** Returns one page of the matching movies and the number of all matching movies. */
+  async search({ filters, sort, order, page, limit }: MovieSearch): Promise<{ movies: MovieRecord[]; total: number }> {
+    const filter = toMongoFilter(filters);
+
+    const [docs, total] = await Promise.all([
+      MovieModel.aggregate<MovieDocument & { _id: Types.ObjectId }>([
+        { $match: filter },
+        ...sortStages(sort, order),
+        { $skip: (page - 1) * limit },
+        { $limit: limit },
+      ]).collation(CASE_INSENSITIVE),
+      MovieModel.countDocuments(filter),
+    ]);
+
+    return { movies: docs.map(toRecord), total };
   }
 
   /**

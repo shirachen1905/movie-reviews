@@ -1,6 +1,7 @@
 import { ConflictError, NotFoundError } from '../errors';
 import { DuplicateKeyError } from '../repositories/DuplicateKeyError';
-import type { MovieFields, MovieRecord, MovieRepository } from '../repositories/movie.repository';
+import type { MovieFields, MovieRecord, MovieRepository, MovieSearch } from '../repositories/movie.repository';
+import { toPage, type Page } from '../utils/pagination';
 import { averageRating } from '../utils/rating';
 import { normalizeTitle } from '../utils/text';
 
@@ -39,8 +40,11 @@ const translateDuplicate = (error: unknown): unknown =>
     ? new ConflictError('A movie with this title and release year already exists')
     : error;
 
+/** The repository methods the service needs, so unit tests can pass a small fake. */
+export type MovieStore = Pick<MovieRepository, 'create' | 'findById' | 'search' | 'update' | 'delete'>;
+
 export class MovieService {
-  constructor(private readonly movies: Pick<MovieRepository, 'create' | 'findById' | 'update' | 'delete'>) {}
+  constructor(private readonly movies: MovieStore) {}
 
   /** `createdBy` is the id of the admin from the token (D9). */
   async create(input: MovieInput, createdBy: string): Promise<PublicMovie> {
@@ -62,6 +66,11 @@ export class MovieService {
       throw movieNotFound();
     }
     return toPublicMovie(movie);
+  }
+
+  async list(search: MovieSearch): Promise<Page<PublicMovie>> {
+    const { movies, total } = await this.movies.search(search);
+    return toPage(movies.map(toPublicMovie), total, search);
   }
 
   async update(id: string, input: Partial<MovieInput>): Promise<PublicMovie> {
