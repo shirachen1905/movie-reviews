@@ -83,6 +83,8 @@ A movie in a response:
 | `src/models/movie.model.ts` | Schema with `timestamps`; `ratingSum` and `reviewCount` default 0; `createdBy` references `User`; unique index on `(titleNormalized, releaseYear)` |
 | `src/repositories/movie.repository.ts` | `create`, `findById`, `update`, `delete` (part A), `search` (part B). Returns a plain `MovieRecord` |
 | `src/services/movie.service.ts` | `create`, `getById`, `update`, `delete`, `list`. Computes `titleNormalized`, maps to a `PublicMovie` (an allowlist, like `toPublicUser`), turns a missing movie into `NotFoundError` and `DuplicateKeyError` into `ConflictError` |
+| `src/utils/pagination.ts` | `toPage`: the `{ data, meta }` shape. Shared with the reviews feature |
+| `src/models/collation.ts` | `CASE_INSENSITIVE`, moved out of `user.model.ts` because movies use it for sorting too |
 | `src/validators/common.schemas.ts` | `idParamsSchema` (24 hex characters), pagination schema. Shared with the reviews feature |
 | `src/validators/movie.schemas.ts` | Body schemas for create and update, query schema |
 | `src/controllers/movie.controller.ts` | HTTP only |
@@ -123,7 +125,7 @@ Part B:
 
 - The unique index rejects a duplicate on create and on update.
 - `update` does not touch counters that changed after the movie was read.
-- `search`: movies with equal sort values never repeat or disappear between pages.
+- `search` has no integration test of its own: the API tests of part B check it against MongoDB, including the order of movies with equal sort values.
 
 ### Unit tests
 
@@ -147,9 +149,9 @@ Part A, branch `feature/movies`:
 
 Part B, branch `feature/movies-search` (after part A is merged):
 
-- [ ] 9. `feat:` `GET /movies` with pagination and the default sort.
-- [ ] 10. `feat:` filters.
-- [ ] 11. `feat:` sorting.
+- [x] 9. `feat:` `GET /movies` with pagination and the default sort.
+- [x] 10. `feat:` filters.
+- [x] 11. `feat:` sorting.
 - [ ] 12. `docs:` README; review, `REVIEW_LOG.md`, pull request.
 
 ## Plan review
@@ -166,7 +168,7 @@ Self-review by the AI agent that wrote the plan, on 2026-12-31, against `SPEC.md
 
 ### Part A (create, view, edit, delete) — 2027-01-01
 
-**Delivered:** tasks 2–7, as in the Design table, and the README part of task 8. It was written before roniY accepted the recommendations and was not changed after. `escapeRegex`, the sort fields and the pagination schema belong to part B and do not exist yet. Tasks 4–7 are one commit, not four: the four endpoints were built together.
+**Delivered:** tasks 2–7, as in the Design table, and the README part of task 8. It was written before roniY accepted the recommendations and was not changed after. Tasks 4–7 are one commit, not four: the four endpoints were built together.
 
 **Order of work:** all the tests of part A were written first and failed because the modules did not exist. The 94 API tests were also run with the code in place but the routes not mounted: all 94 failed. With the routes mounted they passed.
 
@@ -177,3 +179,15 @@ Self-review by the AI agent that wrote the plan, on 2026-12-31, against `SPEC.md
 **Checked against a running server** (`dist/server.js` with a real MongoDB): register, login, `403` as a user, then as an admin (role changed directly in the database) create, duplicate `409`, edit, view, delete, `404`.
 
 **Still open:** the code review of task 8 and its `REVIEW_LOG.md` entry; the cascade delete (finding 1).
+
+### Part B (list and search) — 2027-01-01
+
+**Delivered:** tasks 9–11 and the README part of task 12.
+
+**Order of work:** the 55 API tests of `GET /movies` and the unit tests of `escapeRegex` and `toPage` were written first and failed. The `MovieService.list` unit test was written after the service. Listing, filters and sorting were built together, not in three cycles.
+
+**Verification (Node 22.24.0 on Linux, mongod 8.3.18):** 24 test suites, 457 tests. `npm run typecheck`, `npm run lint` and `npm run build` exit 0. Not run on Windows.
+
+**Mutation check:** six deliberate breaks were each caught: no escaping of the search text, unrated movies not last, no sort by id at the end, sorting with letter case, unknown parameters ignored, control characters allowed.
+
+**Still open:** the code review and its `REVIEW_LOG.md` entry.

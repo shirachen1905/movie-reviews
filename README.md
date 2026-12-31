@@ -2,7 +2,7 @@
 
 A RESTful backend API for a movie review system, built with Node.js, Express, TypeScript, and MongoDB.
 
-**Status:** the project skeleton, users (register and login) and movie management (create, view, edit, delete) are done. Listing and searching movies, reviews, Swagger and sample data are planned (see [SPEC.md](SPEC.md)).
+**Status:** the project skeleton, users (register and login) and movies (management, listing and search) are done. Reviews, Swagger and sample data are planned (see [SPEC.md](SPEC.md)).
 
 ## Requirements
 
@@ -54,6 +54,7 @@ Check that it is up: `curl http://localhost:3000/health` returns `{"status":"ok"
 | `GET /health` | anyone | `200` `{ "status": "ok" }` |
 | `POST /auth/register` | anyone | `201` with the new user (`id`, `username`, `email`, `role`, `createdAt`, `updatedAt`) |
 | `POST /auth/login` | anyone | `200` `{ "accessToken": "<jwt>" }` |
+| `GET /movies` | anyone | `200` `{ "data": [...], "meta": { "page", "limit", "total", "totalPages" } }` |
 | `GET /movies/:id` | anyone | `200` with the movie, including `averageRating` and `reviewCount` |
 | `POST /movies` | admin | `201` with the movie |
 | `PATCH /movies/:id` | admin | `200` with the movie; send only the fields to change |
@@ -64,6 +65,19 @@ Register body: `{ "username", "email", "password" }`. Rules: `username` 3–30 E
 Login body: `{ "email", "password" }`. A wrong email or password gives `401` with one generic message.
 
 Movie body: `{ "title", "releaseYear", "genres", "director", "cast", "description" }`, all required on create. `genres` is a list of values from the closed list in [SPEC.md](SPEC.md) section 4.6, and `cast` is a list of names. The limits are in SPEC section 4.2. The same title (ignoring letter case, punctuation and extra spaces) in the same year gives `409`. `averageRating` is rounded to one decimal and is `null` while there are no reviews.
+
+`GET /movies` query parameters, all optional and combined with AND:
+
+| Parameter | Meaning |
+|---|---|
+| `title`, `director`, `actor`, `description` | Text that must appear in the field, ignoring letter case |
+| `genre` | Exact value from the genre list |
+| `year` | Exact release year |
+| `sort` | `title`, `releaseYear`, `director`, `averageRating`, `reviewCount` or `createdAt`. Default: newest first |
+| `order` | `asc` (default when `sort` is sent) or `desc` |
+| `page`, `limit` | Default `1` and `10`; `limit` is at most `100` |
+
+An unknown parameter or an invalid value gives `400`. Movies without reviews are last when sorting by `averageRating`, in both directions. Example: `/movies?genre=Drama&sort=averageRating&order=desc`.
 
 ### Authentication
 
@@ -109,12 +123,12 @@ src/
   controllers/      health.controller.ts, auth.controller.ts, movie.controller.ts
   services/         auth.service.ts (register, login), movie.service.ts
   repositories/     user.repository.ts, movie.repository.ts, DuplicateKeyError.ts
-  models/           user.model.ts, movie.model.ts
+  models/           user.model.ts, movie.model.ts, collation.ts
   validators/       Zod request schemas (auth, movie, common)
   middlewares/      authenticate, requireRole, validate, errorHandler, notFound
   errors/           custom error classes
   types/            auth types, genre list, Express request typing
-  utils/            asyncHandler, password (bcrypt), token (JWT signing), text (title and name cleaning), rating
+  utils/            asyncHandler, password (bcrypt), token (JWT signing), text (title and name cleaning, search escaping), rating, pagination
 tests/
   api/              HTTP tests with supertest (the auth and movies tests use mongodb-memory-server)
   unit/             middleware, config, error, service and utility tests
@@ -126,4 +140,4 @@ tests/
 
 There is no seed command and no Swagger UI, so there is no admin user yet.
 
-**Planned:** listing and searching movies, reviews with rating counters, sample data (at least 10 movies and 30 reviews, with the first admin), and Swagger documentation.
+**Planned:** reviews with rating counters, sample data (at least 10 movies and 30 reviews, with the first admin), and Swagger documentation.
