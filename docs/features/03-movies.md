@@ -137,12 +137,12 @@ One commit per TDD cycle. Nothing is committed or pushed until roniY asks.
 Part A, branch `feature/movies`:
 
 - [x] 1. `docs:` this plan, and the decisions in `SPEC.md`.
-- [ ] 2. `feat:` text and rating functions with unit tests.
-- [ ] 3. `feat:` Movie model and repository with integration tests.
-- [ ] 4. `feat:` `POST /movies`.
-- [ ] 5. `feat:` `GET /movies/:id`.
-- [ ] 6. `feat:` `PATCH /movies/:id`.
-- [ ] 7. `feat:` `DELETE /movies/:id`.
+- [x] 2. `feat:` text and rating functions with unit tests.
+- [x] 3. `feat:` Movie model and repository with integration tests.
+- [x] 4. `feat:` `POST /movies`.
+- [x] 5. `feat:` `GET /movies/:id`.
+- [x] 6. `feat:` `PATCH /movies/:id`.
+- [x] 7. `feat:` `DELETE /movies/:id`.
 - [ ] 8. `docs:` README; review (findings only), `REVIEW_LOG.md`, pull request.
 
 Part B, branch `feature/movies-search` (after part A is merged):
@@ -164,4 +164,16 @@ Self-review by the AI agent that wrote the plan, on 2026-12-31, against `SPEC.md
 
 ## Result
 
-Fill in after completion, with real results only.
+### Part A (create, view, edit, delete) — 2027-01-01
+
+**Delivered:** tasks 2–7, as in the Design table, and the README part of task 8. It was written before roniY accepted the recommendations and was not changed after. `escapeRegex`, the sort fields and the pagination schema belong to part B and do not exist yet. Tasks 4–7 are one commit, not four: the four endpoints were built together.
+
+**Order of work:** all the tests of part A were written first and failed because the modules did not exist. The 94 API tests were also run with the code in place but the routes not mounted: all 94 failed. With the routes mounted they passed.
+
+**Verification (Node 22.24.0 on Linux, mongod 8.3.18):** 22 test suites, 395 tests (268 before this feature). `npm run typecheck`, `npm run lint` and `npm run build` exit 0. Not run on Windows or on another Node version.
+
+**Mutation check:** four deliberate breaks were each caught by at least one test: no unique index, no role check, title not normalized again on edit, cast duplicates compared with letter case.
+
+**Checked against a running server** (`dist/server.js` with a real MongoDB): register, login, `403` as a user, then as an admin (role changed directly in the database) create, duplicate `409`, edit, view, delete, `404`.
+
+**Still open:** the code review of task 8 and its `REVIEW_LOG.md` entry; the cascade delete (finding 1).
