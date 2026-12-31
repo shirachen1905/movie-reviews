@@ -109,7 +109,7 @@ General rule **[Decision]**: every collection has `createdAt` and `updatedAt` (M
 | `createdBy` | reference to the admin who added it (audit only; not used for permissions) |
 
 The average rating is **derived** (`ratingSum / reviewCount`) and **not stored**. API responses expose `averageRating` (rounded for display, `null` when there are no reviews) and `reviewCount`.
-**[Proposed]** `ratingSum` and `titleNormalized` are not part of API responses.
+**[Decision D50]** `averageRating` is rounded to one decimal. `ratingSum`, `titleNormalized` and `createdBy` are not part of API responses.
 
 ### 4.3 Review
 | Field | Notes |
@@ -168,11 +168,11 @@ Director and cast are plain strings (no separate Person entity). Names are store
 Not included (decided): `GET /auth/me`, `GET /reviews/:id`, any endpoint to promote or delete users.
 Updates use `PATCH` (partial update). The lecturer's slides mention `PUT`; `PATCH` was chosen because partial updates are more convenient. The team should be ready to explain this choice.
 
-`POST /auth/login` returns `{ "accessToken": "<jwt>" }` (D45). **[Open]** The default sort order of lists is fixed in the feature plans.
+`POST /auth/login` returns `{ "accessToken": "<jwt>" }` (D45). The default sort order of `GET /movies` is in D47.
 
 ### 5.2 Search, sort and pagination for `GET /movies`
 
-**[Decision D17, D18, D19]**
+**[Decision D17, D18, D19, D47, D48, D49]**
 
 | Parameter | Behavior |
 |---|---|
@@ -183,13 +183,15 @@ Updates use `PATCH` (partial update). The lecturer's slides mention `PUT`; `PATC
 | `genre` | exact value from the genre enum; matches if the movie's genres contain it; invalid value gives `400` |
 | `year` | exact release year |
 | `sort` | one of `title`, `releaseYear`, `director`, `averageRating`, `reviewCount`, `createdAt` |
-| `order` | `asc` or `desc` |
+| `order` | `asc` or `desc`; default `asc` when `sort` is sent |
 | `page`, `limit` | default `1` and `10`; maximum `limit` is `100` |
 
+- Without `sort` the newest movies come first (`createdAt`, `desc`).
+- An unknown query parameter gives `400`.
 - Filters combine with AND. User input is escaped before it is used in text matching.
 - No sorting by `cast`, `genres` or `description`.
 - Every sort ends with a secondary sort by `id` so pagination is stable.
-- `averageRating` is `null` for movies without reviews. **[Open]** where unrated movies appear when sorting by rating (suggestion: last); settled in the feature plan.
+- `averageRating` is `null` for movies without reviews. When sorting by `averageRating` they are last, for both `asc` and `desc`.
 - `averageRating` sorting is computed in an aggregation over the movies collection (no join with reviews), using the counters.
 - Reviews of a movie use the same `page` and `limit`, newest first by default.
 
@@ -349,6 +351,10 @@ Alternatives that were considered and not chosen are listed with the reason.
 | D44 | A request body that is not valid JSON gives `400 VALIDATION_ERROR` with the message "Malformed JSON body". A request body over the size limit (the Express default of 100 kb) gives `400 VALIDATION_ERROR` with the message "Request body too large" | Both are client mistakes. This extends section 5.4, which lists only validation failures, malformed ids, invalid query parameters and unknown body fields. No new status code is added. Rejected: `413` for the oversized body (a status code that section 5.4 does not have). |
 | D45 | `POST /auth/login` returns only `{ "accessToken": "<jwt>" }` | Simplest shape; the lifetime is inside the token (`exp`), and the user's details are not needed after login (no front end). Rejected: adding `tokenType` and `expiresIn`; adding the user object. |
 | D46 | Usernames are unique ignoring letter case, and stored as entered | `Movie_Fan` and `movie_fan` would look like the same person on reviews. Implemented with a case-insensitive unique index (MongoDB collation). Rejected: case-sensitive uniqueness (look-alike users); storing usernames in lowercase (the display would lose the user's spelling). |
+| D47 | `GET /movies` is sorted by `createdAt`, `desc`, by default. When `sort` is sent without `order`, the order is `asc` | Newest first, like the list of reviews. |
+| D48 | Movies without reviews are last when sorting by `averageRating`, for both `asc` and `desc` | A movie without a rating is neither the best nor the worst. Rejected: MongoDB's own order, which puts `null` first in `asc`. |
+| D49 | An unknown query parameter of `GET /movies` gives `400` | A misspelled filter (`?titel=x`) would otherwise return the full list and look like a real result. Consistent with D31. Rejected: ignoring it. |
+| D50 | `averageRating` is rounded to one decimal, and sorting uses the exact value. `createdBy`, `ratingSum` and `titleNormalized` are not in responses | One decimal is enough for display. The other fields are internal or audit data, and the endpoint is public. |
 
 Numbering follows the questions of the design discussion. The details of search fields and sort tie-breaking that were discussed as separate questions are part of D17 and D18, so the log has no separate entries for them.
 
@@ -365,8 +371,6 @@ Numbering follows the questions of the design discussion. The details of search 
 | Swagger generation method | Wait for the lecture on Swagger; align with the lecturer's method. |
 | Refresh token | Not needed by this assignment. Add only if required; would add a field on the user and `refresh`/`logout` endpoints. |
 | Generic base controller | The lecturer shows one; decide when implementing whether it reduces duplication here. |
-| Where unrated movies appear when sorting by rating | Settle in the feature plan. |
-| Default sort order | Settle in the feature plans. (The login response body was settled in D45.) |
 | Express version | Verify at install time. |
 | Test database | Keep `mongodb-memory-server` or switch to a local MongoDB. |
 | Supporting libraries in section 11 | `swagger-ui-express` still to confirm with the Swagger decision. |
