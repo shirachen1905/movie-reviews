@@ -55,6 +55,8 @@ const reviewedMovie = async () => {
   return { movieId, author, review };
 };
 
+const deleteReview = (id: string, token: string) => request(app).delete(`/reviews/${id}`).set('Authorization', token);
+
 const storedReviews = async (movieId: string) => (await listReviews(movieId)).body.data;
 
 const counters = async (movieId: string) => {
@@ -554,6 +556,133 @@ describe('Reviews API', () => {
       expect(responses.map((res) => res.status)).toEqual(ratings.map(() => 200));
       const [stored] = await storedReviews(movieId);
       expect(await counters(movieId)).toEqual({ ratingSum: stored.rating, reviewCount: 1 });
+    });
+  });
+
+  describe('DELETE /reviews/:id', () => {
+    it('lets the author delete: 204 without a body, and the review is gone', async () => {
+      const { movieId, author, review } = await reviewedMovie();
+
+      const res = await deleteReview(review.id, author.token);
+
+      expect(res.status).toBe(204);
+      expect(res.text).toBe('');
+      expect(await storedReviews(movieId)).toEqual([]);
+      expect(await counters(movieId)).toEqual(NONE);
+    });
+
+    it('lets an admin delete the review of another user (D3)', async () => {
+      const { movieId, review } = await reviewedMovie();
+      const admin = await createUser('boss', 'admin');
+
+      expect((await deleteReview(review.id, admin.token)).status).toBe(204);
+      expect(await storedReviews(movieId)).toEqual([]);
+      expect(await counters(movieId)).toEqual(NONE);
+    });
+
+    it('returns 403 for another user and changes nothing', async () => {
+      const { movieId, review } = await reviewedMovie();
+      const other = await createUser('other');
+
+      const res = await deleteReview(review.id, other.token);
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toEqual({ code: 'FORBIDDEN', message: 'Forbidden' });
+      expect(await storedReviews(movieId)).toEqual([review]);
+      expect(await counters(movieId)).toEqual({ ratingSum: 4, reviewCount: 1 });
+    });
+
+    it.each(['', 'Bearer not-a-token'])('returns 401 for the Authorization header "%s"', async (header) => {
+      const { movieId, review } = await reviewedMovie();
+
+      const res = await deleteReview(review.id, header);
+
+      expect(res.status).toBe(401);
+      expect(await storedReviews(movieId)).toEqual([review]);
+    });
+
+    // D57 covers only POST and PATCH: deleting returns no username, so the token is enough.
+    it('trusts the token alone, also when its user no longer exists', async () => {
+      const { author, review } = await reviewedMovie();
+      await UserModel.deleteOne({ _id: author.id });
+
+      expect((await deleteReview(review.id, author.token)).status).toBe(204);
+    });
+
+    it('takes only the deleted rating out of the average, and leaves updatedAt of the movie (D55)', async () => {
+      const { movieId, author, review } = await reviewedMovie();
+      const other = await createUser('fan');
+      await postReview(movieId, other.token, { rating: 1, text: 'Weak.' });
+      const before = (await request(app).get(`/movies/${movieId}`)).body;
+
+      await deleteReview(review.id, author.token);
+
+      expect((await request(app).get(`/movies/${movieId}`)).body).toEqual({
+        ...before,
+        averageRating: 1,
+        reviewCount: 1,
+      });
+    });
+
+    it('lets the author write a new review afterwards', async () => {
+      const { movieId, author, review } = await reviewedMovie();
+      await deleteReview(review.id, author.token);
+
+      expect((await postReview(movieId, author.token, { rating: 2, text: 'Again.' })).status).toBe(201);
+      expect(await counters(movieId)).toEqual({ ratingSum: 2, reviewCount: 1 });
+    });
+
+    it('returns 400 for a malformed id', async () => {
+      const author = await createUser('critic');
+
+      const res = await deleteReview('123', author.token);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.details).toEqual([{ field: 'id', message: 'Must be a valid id' }]);
+    });
+
+    it('returns 404 for a review that does not exist, also for one already deleted', async () => {
+      const { author, review } = await reviewedMovie();
+      await deleteReview(review.id, author.token);
+
+      for (const id of [ABSENT_ID, review.id]) {
+        const res = await deleteReview(id, author.token);
+
+        expect(res.status).toBe(404);
+        expect(res.body.error).toEqual({ code: 'NOT_FOUND', message: 'Review not found' });
+      }
+    });
+
+    it('subtracts only once when the author and an admin delete at the same time', async () => {
+      const { movieId, author, review } = await reviewedMovie();
+      const admin = await createUser('boss', 'admin');
+      // A second review stays, so a double subtraction would show in the counters.
+      const other = await createUser('fan');
+      await postReview(movieId, other.token, { rating: 5, text: 'Great.' });
+
+      const responses = await Promise.all([
+        deleteReview(review.id, author.token),
+        deleteReview(review.id, admin.token),
+      ]);
+
+      expect(responses.map((res) => res.status).sort()).toEqual([204, 404]);
+      expect(await counters(movieId)).toEqual({ ratingSum: 5, reviewCount: 1 });
+    });
+
+    it('keeps the counters right when an edit and a delete arrive at the same time', async () => {
+      const { movieId, author, review } = await reviewedMovie();
+      const other = await createUser('fan');
+      await postReview(movieId, other.token, { rating: 5, text: 'Great.' });
+
+      const [edited, deleted] = await Promise.all([
+        patchReview(review.id, author.token, { rating: 1 }),
+        deleteReview(review.id, author.token),
+      ]);
+
+      expect(deleted.status).toBe(204);
+      // 200 when the edit came first, 404 when the delete did.
+      expect([200, 404]).toContain(edited.status);
+      expect(await counters(movieId)).toEqual({ ratingSum: 5, reviewCount: 1 });
     });
   });
 });

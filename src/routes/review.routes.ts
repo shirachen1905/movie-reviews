@@ -27,6 +27,8 @@ export const createReviewRouter = (controller: ReviewController): Router => {
     validate({ params: idParamsSchema, body: updateReviewBodySchema }),
     controller.update,
   );
+  // The service allows the author and any admin.
+  router.delete('/reviews/:id', authenticate, validate({ params: idParamsSchema }), controller.delete);
 
   return router;
 };

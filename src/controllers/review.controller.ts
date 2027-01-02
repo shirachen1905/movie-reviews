@@ -20,6 +20,11 @@ export const createReviewController = (reviewService: ReviewService) => ({
     const { id: userId } = req.user as AuthUser;
     res.status(200).json(await reviewService.update(req.params.id, userId, req.body as UpdateReviewBody));
   }),
+
+  delete: asyncHandler(async (req, res) => {
+    await reviewService.delete(req.params.id, req.user as AuthUser);
+    res.status(204).end();
+  }),
 });
 
 export type ReviewController = ReturnType<typeof createReviewController>;

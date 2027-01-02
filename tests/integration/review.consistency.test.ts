@@ -82,6 +82,62 @@ describe('Review counters', () => {
     expect(await movies.findById(movie.id)).toMatchObject({ ratingSum: stored!.rating, reviewCount: 1 });
   });
 
+  /** A movie with two reviews. The second one stays, so a wrong subtraction shows in the counters. */
+  const twoReviews = async () => {
+    const movie = await createMovie();
+    const service = new ReviewService(reviews, movies);
+    const write = async (username: string, rating: number) => {
+      const user = await UserModel.create({ username, email: `${username}@example.com`, passwordHash: 'not-a-hash' });
+      const userId = user._id.toString();
+      const { id } = await service.create(movie.id, userId, { rating, text: 'Fine.' });
+      return { id, author: { id: userId, role: 'user' as const } };
+    };
+    const first = await write('critic', 2);
+    await write('fan', 5);
+    return { movie, service, ...first };
+  };
+
+  it('subtracts only once for two simultaneous deletes', async () => {
+    const { movie, service, id, author } = await twoReviews();
+
+    const results = await Promise.allSettled([service.delete(id, author), service.delete(id, author)]);
+
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await movies.findById(movie.id)).toMatchObject({ ratingSum: 5, reviewCount: 1 });
+  });
+
+  it('keeps the counters right when an edit and a delete run together', async () => {
+    const { movie, service, id, author } = await twoReviews();
+
+    await Promise.allSettled([service.update(id, author.id, { rating: 4 }), service.delete(id, author)]);
+
+    expect(await movies.findById(movie.id)).toMatchObject({ ratingSum: 5, reviewCount: 1 });
+  });
+
+  it('subtracts the new rating when an edit lands between the check and the delete (D53)', async () => {
+    const { movie, service, id, author } = await twoReviews();
+    // The exact order a race could produce: read the review, then an edit, then the delete.
+    const deleting = new ReviewService(
+      {
+        create: reviews.create.bind(reviews),
+        update: reviews.update.bind(reviews),
+        delete: reviews.delete.bind(reviews),
+        listByMovie: reviews.listByMovie.bind(reviews),
+        findUsernames: reviews.findUsernames.bind(reviews),
+        findById: async (reviewId: string) => {
+          const found = await reviews.findById(reviewId);
+          await service.update(reviewId, author.id, { rating: 4 });
+          return found;
+        },
+      },
+      movies,
+    );
+
+    await deleting.delete(id, author);
+
+    expect(await movies.findById(movie.id)).toMatchObject({ ratingSum: 5, reviewCount: 1 });
+  });
+
   it('leaves no review when the movie is deleted between the check and the insert (D54)', async () => {
     const movie = await createMovie();
     const user = await UserModel.create({ username: 'critic', email: 'c@example.com', passwordHash: 'not-a-hash' });

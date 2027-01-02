@@ -2,6 +2,7 @@ import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from 
 import { DuplicateKeyError } from '../repositories/DuplicateKeyError';
 import type { MovieRepository } from '../repositories/movie.repository';
 import type { ReviewRecord, ReviewRepository } from '../repositories/review.repository';
+import type { AuthUser } from '../types/auth';
 import { toPage, type Page, type PageRequest } from '../utils/pagination';
 
 /** What the author of a review sends. */
@@ -109,6 +110,29 @@ export class ReviewService {
     }
 
     return toPublicReview(result.review, username);
+  }
+
+  /**
+   * The author or any admin may delete (D3). The response has no username, so the user is not
+   * looked up (D57 covers only create and edit).
+   */
+  async delete(reviewId: string, user: AuthUser): Promise<void> {
+    const existing = await this.reviews.findById(reviewId);
+    if (!existing) {
+      throw reviewNotFound();
+    }
+    if (existing.userId !== user.id && user.role !== 'admin') {
+      throw new ForbiddenError();
+    }
+
+    // Only one of two simultaneous requests gets the document, so only one subtracts.
+    const deleted = await this.reviews.delete(reviewId);
+    if (!deleted) {
+      throw reviewNotFound();
+    }
+
+    // The rating of the deleted document: `existing` may be out of date by now (D53).
+    await this.movies.addToCounters(deleted.movieId, { ratingSum: -deleted.rating, reviewCount: -1 });
   }
 
   private async usernameOf(userId: string): Promise<string> {

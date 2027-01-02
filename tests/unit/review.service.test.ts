@@ -200,3 +200,57 @@ describe('ReviewService.update', () => {
     expect(movies.addToCounters).not.toHaveBeenCalled();
   });
 });
+
+describe('ReviewService.delete', () => {
+  const AUTHOR = { id: USER_ID, role: 'user' } as const;
+  const OTHER = { id: 'e'.repeat(24), role: 'user' } as const;
+  const ADMIN = { id: 'e'.repeat(24), role: 'admin' } as const;
+
+  it.each([
+    ['the author', AUTHOR],
+    ['an admin', ADMIN],
+  ])('lets %s delete and takes the review out of the counters', async (_name, user) => {
+    const { reviews, movies, service } = setup();
+
+    await service.delete(RECORD.id, user);
+
+    expect(reviews.delete).toHaveBeenCalledWith(RECORD.id);
+    expect(movies.addToCounters).toHaveBeenCalledWith(MOVIE_ID, { ratingSum: -4, reviewCount: -1 });
+    expect(reviews.findUsernames).not.toHaveBeenCalled();
+  });
+
+  it('subtracts the rating of the deleted document, not of the earlier findById (D53)', async () => {
+    const { reviews, movies, service } = setup();
+    // An edit arrived between the two calls: findById saw 1, the deleted review had 5.
+    reviews.findById.mockResolvedValue({ ...RECORD, rating: 1 });
+    reviews.delete.mockResolvedValue({ ...RECORD, rating: 5 });
+
+    await service.delete(RECORD.id, AUTHOR);
+
+    expect(movies.addToCounters).toHaveBeenCalledWith(MOVIE_ID, { ratingSum: -5, reviewCount: -1 });
+  });
+
+  it('throws ForbiddenError for another user and writes nothing', async () => {
+    const { reviews, movies, service } = setup();
+
+    await expect(service.delete(RECORD.id, OTHER)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(reviews.delete).not.toHaveBeenCalled();
+    expect(movies.addToCounters).not.toHaveBeenCalled();
+  });
+
+  it('throws NotFoundError for a review that does not exist', async () => {
+    const { reviews, service } = setup();
+    reviews.findById.mockResolvedValue(null);
+
+    await expect(service.delete(RECORD.id, AUTHOR)).rejects.toBeInstanceOf(NotFoundError);
+    expect(reviews.delete).not.toHaveBeenCalled();
+  });
+
+  it('throws NotFoundError and leaves the counters when someone else deleted first', async () => {
+    const { reviews, movies, service } = setup();
+    reviews.delete.mockResolvedValue(null);
+
+    await expect(service.delete(RECORD.id, AUTHOR)).rejects.toBeInstanceOf(NotFoundError);
+    expect(movies.addToCounters).not.toHaveBeenCalled();
+  });
+});
