@@ -2,7 +2,7 @@
 
 A RESTful backend API for a movie review system, built with Node.js, Express, TypeScript, and MongoDB.
 
-**Status:** the project skeleton, users (register and login) and movies (management, listing and search) are done. Reviews, Swagger and sample data are planned (see [SPEC.md](SPEC.md)).
+**Status:** the project skeleton, users (register and login), movies (management, listing and search) and reviews are done. Swagger and sample data are planned (see [SPEC.md](SPEC.md)).
 
 ## Requirements
 
@@ -58,7 +58,11 @@ Check that it is up: `curl http://localhost:3000/health` returns `{"status":"ok"
 | `GET /movies/:id` | anyone | `200` with the movie, including `averageRating` and `reviewCount` |
 | `POST /movies` | admin | `201` with the movie |
 | `PATCH /movies/:id` | admin | `200` with the movie; send only the fields to change |
-| `DELETE /movies/:id` | admin | `204` |
+| `DELETE /movies/:id` | admin | `204`; also deletes the movie's reviews |
+| `GET /movies/:movieId/reviews` | anyone | `200` `{ "data": [...], "meta": { "page", "limit", "total", "totalPages" } }` |
+| `POST /movies/:movieId/reviews` | any logged-in user | `201` with the review |
+| `PATCH /reviews/:id` | the author | `200` with the review; send only the fields to change |
+| `DELETE /reviews/:id` | the author or an admin | `204` |
 
 Register body: `{ "username", "email", "password" }`. Rules: `username` 3–30 English letters, digits or `_`, unique ignoring letter case; `email` valid, stored lowercase, unique; `password` 8–72 bytes in UTF-8 (the same as characters for English text), used exactly as typed. Any other field, including `role`, is rejected with `400`. A taken email or username gives `409`.
 
@@ -78,6 +82,14 @@ Movie body: `{ "title", "releaseYear", "genres", "director", "cast", "descriptio
 | `page`, `limit` | Default `1` and `10`; `limit` is at most `100` |
 
 An unknown parameter or an invalid value gives `400`. Movies without reviews are last when sorting by `averageRating`, in both directions. Example: `/movies?genre=Drama&sort=averageRating&order=desc`.
+
+Review body: `{ "rating", "text" }`, both required on create. `rating` is a whole number from 1 to 5, and `text` has 1–2000 characters after trimming. Any other field is rejected with `400`. A user may review a movie once; a second review gives `409`. Only the author may edit, not even an admin.
+
+A review in a response is `{ "id", "movieId", "author": { "id", "username" }, "rating", "text", "createdAt", "updatedAt" }`.
+
+`GET /movies/:movieId/reviews` returns the newest reviews first. Its only query parameters are `page` and `limit`, with the same defaults and limit as `GET /movies`; anything else gives `400`. A movie that does not exist gives `404`.
+
+Adding, editing or deleting a review updates the movie's `reviewCount` and `averageRating`. If the user of a valid token no longer exists, creating or editing a review gives `401`.
 
 ### Authentication
 
@@ -140,4 +152,4 @@ tests/
 
 There is no seed command and no Swagger UI, so there is no admin user yet.
 
-**Planned:** reviews with rating counters, sample data (at least 10 movies and 30 reviews, with the first admin), and Swagger documentation.
+**Planned:** sample data (at least 10 movies and 30 reviews, with the first admin), and Swagger documentation.
