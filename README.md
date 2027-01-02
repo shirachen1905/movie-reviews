@@ -2,7 +2,7 @@
 
 A RESTful backend API for a movie review system, built with Node.js, Express, TypeScript, and MongoDB.
 
-**Status:** the project skeleton, users (register and login) and movies (management, listing and search) are done. Reviews, Swagger and sample data are planned (see [SPEC.md](SPEC.md)).
+**Status:** the project skeleton, users (register and login), movies (management, listing and search) and reviews are done. Swagger and sample data are planned (see [SPEC.md](SPEC.md)).
 
 ## Requirements
 
@@ -58,7 +58,11 @@ Check that it is up: `curl http://localhost:3000/health` returns `{"status":"ok"
 | `GET /movies/:id` | anyone | `200` with the movie, including `averageRating` and `reviewCount` |
 | `POST /movies` | admin | `201` with the movie |
 | `PATCH /movies/:id` | admin | `200` with the movie; send only the fields to change |
-| `DELETE /movies/:id` | admin | `204` |
+| `DELETE /movies/:id` | admin | `204`; also deletes the movie's reviews |
+| `GET /movies/:movieId/reviews` | anyone | `200` `{ "data": [...], "meta": { "page", "limit", "total", "totalPages" } }` |
+| `POST /movies/:movieId/reviews` | any logged-in user | `201` with the review |
+| `PATCH /reviews/:id` | the author | `200` with the review; send only the fields to change |
+| `DELETE /reviews/:id` | the author or an admin | `204` |
 
 Register body: `{ "username", "email", "password" }`. Rules: `username` 3–30 English letters, digits or `_`, unique ignoring letter case; `email` valid, stored lowercase, unique; `password` 8–72 bytes in UTF-8 (the same as characters for English text), used exactly as typed. Any other field, including `role`, is rejected with `400`. A taken email or username gives `409`.
 
@@ -79,11 +83,19 @@ Movie body: `{ "title", "releaseYear", "genres", "director", "cast", "descriptio
 
 An unknown parameter or an invalid value gives `400`. Movies without reviews are last when sorting by `averageRating`, in both directions. Example: `/movies?genre=Drama&sort=averageRating&order=desc`.
 
+Review body: `{ "rating", "text" }`, both required on create. `rating` is a whole number from 1 to 5, and `text` has 1–2000 characters after trimming. Any other field is rejected with `400`. A user may review a movie once; a second review gives `409`. Only the author may edit, not even an admin.
+
+A review in a response is `{ "id", "movieId", "author": { "id", "username" }, "rating", "text", "createdAt", "updatedAt" }`.
+
+`GET /movies/:movieId/reviews` returns the newest reviews first. Its only query parameters are `page` and `limit`, with the same defaults and limit as `GET /movies`; anything else gives `400`. A movie that does not exist gives `404`.
+
+Adding, editing or deleting a review updates the movie's `reviewCount` and `averageRating`. If the user of a valid token no longer exists, creating or editing a review gives `401`.
+
 ### Authentication
 
 - Send the token as `Authorization: Bearer <token>`. It is valid for `JWT_EXPIRES_IN` (default 1 hour). There is no refresh token: log in again.
 - Registration always creates a `user`. There is no API to create or promote an admin. The first admin is created outside the API (the seed command, still to come).
-- The token carries the user id and role, and the server does not look the user up on each request. **A role changed directly in the database applies only after the user logs in again.**
+- The token carries the user id and role, and the server does not look the user up on each request. The one exception is creating or editing a review: the server looks up the author's username, and answers `401` if the user no longer exists. **A role changed directly in the database applies only after the user logs in again.**
 
 ## Test
 
@@ -93,7 +105,7 @@ npm run typecheck    # tsc --noEmit, includes the tests
 npm run lint         # ESLint
 ```
 
-Integration tests and the auth and movies API tests use `mongodb-memory-server`, so no local MongoDB is needed. **The first run downloads a mongod binary (about 75 MB) and can take over a minute** (85 seconds on the first run here). Later runs take about 1 second for that suite.
+Integration tests and the auth, movies and reviews API tests use `mongodb-memory-server`, so no local MongoDB is needed. **The first run downloads a mongod binary (about 75 MB) and can take over a minute** (85 seconds on the first run here). Later runs take about 1 second for that suite.
 
 ## Architecture
 
@@ -119,18 +131,18 @@ src/
   server.ts         connects to MongoDB, then listens
   config/           env.ts (validated environment), database.ts
   container.ts      wires repositories into services and services into controllers
-  routes/           index.ts, health.routes.ts, auth.routes.ts, movie.routes.ts
-  controllers/      health.controller.ts, auth.controller.ts, movie.controller.ts
-  services/         auth.service.ts (register, login), movie.service.ts
-  repositories/     user.repository.ts, movie.repository.ts, DuplicateKeyError.ts
-  models/           user.model.ts, movie.model.ts, collation.ts
-  validators/       Zod request schemas (auth, movie, common)
+  routes/           index.ts, health.routes.ts, auth.routes.ts, movie.routes.ts, review.routes.ts
+  controllers/      health.controller.ts, auth.controller.ts, movie.controller.ts, review.controller.ts
+  services/         auth.service.ts (register, login), movie.service.ts, review.service.ts
+  repositories/     user.repository.ts, movie.repository.ts, review.repository.ts, DuplicateKeyError.ts
+  models/           user.model.ts, movie.model.ts, review.model.ts, collation.ts
+  validators/       Zod request schemas (auth, movie, review, common)
   middlewares/      authenticate, requireRole, validate, errorHandler, notFound
   errors/           custom error classes
   types/            auth types, genre list, Express request typing
   utils/            asyncHandler, password (bcrypt), token (JWT signing), text (title and name cleaning, search escaping), rating, pagination
 tests/
-  api/              HTTP tests with supertest (the auth and movies tests use mongodb-memory-server)
+  api/              HTTP tests with supertest (the auth, movies and reviews tests use mongodb-memory-server)
   unit/             middleware, config, error, service and utility tests
   integration/      tests against mongodb-memory-server
   setup/            test environment and MongoDB helper
@@ -140,4 +152,4 @@ tests/
 
 There is no seed command and no Swagger UI, so there is no admin user yet.
 
-**Planned:** reviews with rating counters, sample data (at least 10 movies and 30 reviews, with the first admin), and Swagger documentation.
+**Planned:** sample data (at least 10 movies and 30 reviews, with the first admin), and Swagger documentation.
