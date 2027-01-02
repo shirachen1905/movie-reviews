@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError, UnauthorizedError } from '../../src/errors';
+import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../src/errors';
 import { DuplicateKeyError } from '../../src/repositories/DuplicateKeyError';
 import type { ReviewRecord } from '../../src/repositories/review.repository';
 import { ReviewService } from '../../src/services/review.service';
@@ -20,6 +20,8 @@ const setup = () => {
   const reviews = {
     create: jest.fn().mockResolvedValue(RECORD),
     delete: jest.fn().mockResolvedValue(RECORD),
+    findById: jest.fn().mockResolvedValue(RECORD),
+    update: jest.fn().mockResolvedValue({ previousRating: 4, review: { ...RECORD, rating: 2 } }),
     listByMovie: jest.fn().mockResolvedValue({ reviews: [RECORD], total: 11 }),
     findUsernames: jest.fn().mockResolvedValue(new Map([[USER_ID, 'critic']])),
   };
@@ -129,5 +131,72 @@ describe('ReviewService.list', () => {
 
     await expect(service.list(MOVIE_ID, PAGE)).rejects.toBeInstanceOf(NotFoundError);
     expect(reviews.listByMovie).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReviewService.update', () => {
+  const edit = (service: ReviewService, userId = USER_ID) => service.update(RECORD.id, userId, { rating: 2 });
+
+  it('saves the changes and moves the counters by the difference', async () => {
+    const { reviews, movies, service } = setup();
+
+    const review = await edit(service);
+
+    expect(reviews.update).toHaveBeenCalledWith(RECORD.id, { rating: 2 });
+    expect(movies.addToCounters).toHaveBeenCalledWith(MOVIE_ID, { ratingSum: -2, reviewCount: 0 });
+    expect(review).toMatchObject({ rating: 2, author: { id: USER_ID, username: 'critic' } });
+  });
+
+  it('takes the previous rating from the update, not from the earlier findById (D53)', async () => {
+    const { reviews, movies, service } = setup();
+    // Another edit arrived between the two calls: findById saw 1, the update replaced 5.
+    reviews.findById.mockResolvedValue({ ...RECORD, rating: 1 });
+    reviews.update.mockResolvedValue({ previousRating: 5, review: { ...RECORD, rating: 2 } });
+
+    await edit(service);
+
+    expect(movies.addToCounters).toHaveBeenCalledWith(MOVIE_ID, { ratingSum: -3, reviewCount: 0 });
+  });
+
+  it('leaves the counters alone when the rating did not change', async () => {
+    const { reviews, movies, service } = setup();
+    reviews.update.mockResolvedValue({ previousRating: 4, review: RECORD });
+
+    await service.update(RECORD.id, USER_ID, { text: 'New text.' });
+
+    expect(movies.addToCounters).not.toHaveBeenCalled();
+  });
+
+  it('throws ForbiddenError for anyone but the author and writes nothing (D3)', async () => {
+    const { reviews, movies, service } = setup();
+
+    await expect(edit(service, 'e'.repeat(24))).rejects.toBeInstanceOf(ForbiddenError);
+    expect(reviews.update).not.toHaveBeenCalled();
+    expect(movies.addToCounters).not.toHaveBeenCalled();
+  });
+
+  it('throws UnauthorizedError and writes nothing when the user no longer exists (D57)', async () => {
+    const { reviews, movies, service } = setup();
+    reviews.findUsernames.mockResolvedValue(new Map());
+
+    await expect(edit(service)).rejects.toBeInstanceOf(UnauthorizedError);
+    expect(reviews.update).not.toHaveBeenCalled();
+    expect(movies.addToCounters).not.toHaveBeenCalled();
+  });
+
+  it('throws NotFoundError for a review that does not exist', async () => {
+    const { reviews, service } = setup();
+    reviews.findById.mockResolvedValue(null);
+
+    await expect(edit(service)).rejects.toBeInstanceOf(NotFoundError);
+    expect(reviews.update).not.toHaveBeenCalled();
+  });
+
+  it('throws NotFoundError when the review is deleted before the update', async () => {
+    const { reviews, movies, service } = setup();
+    reviews.update.mockResolvedValue(null);
+
+    await expect(edit(service)).rejects.toBeInstanceOf(NotFoundError);
+    expect(movies.addToCounters).not.toHaveBeenCalled();
   });
 });

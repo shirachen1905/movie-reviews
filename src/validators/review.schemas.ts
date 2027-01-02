@@ -12,6 +12,14 @@ export const createReviewBodySchema = z.strictObject(reviewFields);
 
 export type CreateReviewBody = z.infer<typeof createReviewBodySchema>;
 
+/** PATCH /reviews/:id. Only these two can change (D52), and at least one is needed (SPEC 5.5). */
+export const updateReviewBodySchema = z
+  .strictObject(reviewFields)
+  .partial()
+  .refine((body) => Object.keys(body).length > 0, 'At least one field is required');
+
+export type UpdateReviewBody = z.infer<typeof updateReviewBodySchema>;
+
 /** GET /movies/:movieId/reviews. Only `page` and `limit`: the order is fixed, newest first (D56). */
 export const listReviewsQuerySchema = z.strictObject(paginationFields);
 

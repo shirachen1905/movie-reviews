@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError, UnauthorizedError } from '../errors';
+import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from '../errors';
 import { DuplicateKeyError } from '../repositories/DuplicateKeyError';
 import type { MovieRepository } from '../repositories/movie.repository';
 import type { ReviewRecord, ReviewRepository } from '../repositories/review.repository';
@@ -32,9 +32,13 @@ const toPublicReview = (review: ReviewRecord, username: string | null): PublicRe
 });
 
 const movieNotFound = (): NotFoundError => new NotFoundError('Movie not found');
+const reviewNotFound = (): NotFoundError => new NotFoundError('Review not found');
 
 /** The repository methods the service needs, so unit tests can pass small fakes. */
-export type ReviewStore = Pick<ReviewRepository, 'create' | 'delete' | 'findUsernames' | 'listByMovie'>;
+export type ReviewStore = Pick<
+  ReviewRepository,
+  'create' | 'delete' | 'findById' | 'findUsernames' | 'listByMovie' | 'update'
+>;
 export type ReviewedMovieStore = {
   findById: (id: string) => Promise<unknown>;
   addToCounters: MovieRepository['addToCounters'];
@@ -79,6 +83,32 @@ export class ReviewService {
     }
 
     return toPublicReview(review, username);
+  }
+
+  /** Only the author may edit, not even an admin (D3). `userId` is the id from the token. */
+  async update(reviewId: string, userId: string, input: Partial<ReviewInput>): Promise<PublicReview> {
+    const existing = await this.reviews.findById(reviewId);
+    if (!existing) {
+      throw reviewNotFound();
+    }
+    // Checking before writing is safe: the author of a review never changes (D52).
+    if (existing.userId !== userId) {
+      throw new ForbiddenError();
+    }
+    const username = await this.usernameOf(userId);
+
+    const result = await this.reviews.update(reviewId, input);
+    if (!result) {
+      throw reviewNotFound();
+    }
+
+    // From the update's own result: `existing` may be out of date by now (D53).
+    const ratingChange = result.review.rating - result.previousRating;
+    if (ratingChange !== 0) {
+      await this.movies.addToCounters(result.review.movieId, { ratingSum: ratingChange, reviewCount: 0 });
+    }
+
+    return toPublicReview(result.review, username);
   }
 
   private async usernameOf(userId: string): Promise<string> {

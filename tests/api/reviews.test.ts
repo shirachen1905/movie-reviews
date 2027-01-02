@@ -44,6 +44,19 @@ const createMovie = async (title = 'Arrival'): Promise<string> => {
 const postReview = (movieId: string, token: string, body: object = VALID) =>
   request(app).post(`/movies/${movieId}/reviews`).set('Authorization', token).send(body);
 
+const patchReview = (id: string, token: string, body: object) =>
+  request(app).patch(`/reviews/${id}`).set('Authorization', token).send(body);
+
+/** A movie with one review, and its author. */
+const reviewedMovie = async () => {
+  const movieId = await createMovie();
+  const author = await createUser('Movie_Fan');
+  const review = (await postReview(movieId, author.token)).body;
+  return { movieId, author, review };
+};
+
+const storedReviews = async (movieId: string) => (await listReviews(movieId)).body.data;
+
 const counters = async (movieId: string) => {
   const movie = await MovieModel.findById(movieId).lean();
   return { ratingSum: movie?.ratingSum, reviewCount: movie?.reviewCount };
@@ -401,6 +414,146 @@ describe('Reviews API', () => {
 
       expect(res.status).toBe(404);
       expect(res.body.error).toEqual({ code: 'NOT_FOUND', message: 'Movie not found' });
+    });
+  });
+
+  describe('PATCH /reviews/:id', () => {
+    it('lets the author change the rating and the text', async () => {
+      const { movieId, review } = await reviewedMovie();
+      const token = `Bearer ${signAccessToken({ id: review.author.id, role: 'user' })}`;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      const res = await patchReview(review.id, token, { rating: 2, text: '  Changed my mind.  ' });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ ...review, rating: 2, text: 'Changed my mind.', updatedAt: expect.any(String) });
+      expect(res.body.updatedAt > review.updatedAt).toBe(true);
+      // The response is exactly what was stored.
+      expect(await storedReviews(movieId)).toEqual([res.body]);
+    });
+
+    it.each([
+      ['rating', 5],
+      ['text', 'Only the text.'],
+    ])('changes only the %s when only it is sent', async (field, value) => {
+      const { author, review } = await reviewedMovie();
+
+      const res = await patchReview(review.id, author.token, { [field]: value });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ ...review, [field]: value, updatedAt: expect.any(String) });
+    });
+
+    it('moves the average by the difference, and leaves updatedAt of the movie (D55)', async () => {
+      const { movieId, author, review } = await reviewedMovie();
+      const other = await createUser('fan');
+      await postReview(movieId, other.token, { rating: 5, text: 'Great.' });
+      const before = (await request(app).get(`/movies/${movieId}`)).body;
+
+      await patchReview(review.id, author.token, { rating: 1 });
+
+      expect(await counters(movieId)).toEqual({ ratingSum: 6, reviewCount: 2 });
+      expect((await request(app).get(`/movies/${movieId}`)).body).toEqual({ ...before, averageRating: 3 });
+    });
+
+    it.each(['', 'Bearer not-a-token'])('returns 401 for the Authorization header "%s"', async (header) => {
+      const { movieId, review } = await reviewedMovie();
+
+      const res = await patchReview(review.id, header, { rating: 1 });
+
+      expect(res.status).toBe(401);
+      expect(await storedReviews(movieId)).toEqual([review]);
+    });
+
+    it.each(['user', 'admin'] as const)('returns 403 for another %s and changes nothing (D3)', async (role) => {
+      const { movieId, review } = await reviewedMovie();
+      const other = await createUser('other', role);
+
+      const res = await patchReview(review.id, other.token, { rating: 1, text: 'Not mine.' });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toEqual({ code: 'FORBIDDEN', message: 'Forbidden' });
+      expect(await storedReviews(movieId)).toEqual([review]);
+      expect(await counters(movieId)).toEqual({ ratingSum: 4, reviewCount: 1 });
+    });
+
+    it('lets an admin edit the review they wrote', async () => {
+      const movieId = await createMovie();
+      const admin = await createUser('boss', 'admin');
+      const { id } = (await postReview(movieId, admin.token)).body;
+
+      expect((await patchReview(id, admin.token, { rating: 1 })).status).toBe(200);
+    });
+
+    it('returns 401 and changes nothing when the user of the token no longer exists (D57)', async () => {
+      const { movieId, author, review } = await reviewedMovie();
+      await UserModel.deleteOne({ _id: author.id });
+
+      const res = await patchReview(review.id, author.token, { rating: 1 });
+
+      expect(res.status).toBe(401);
+      expect((await storedReviews(movieId))[0]).toMatchObject({ rating: 4, updatedAt: review.updatedAt });
+      expect(await counters(movieId)).toEqual({ ratingSum: 4, reviewCount: 1 });
+    });
+
+    // A missing field is fine here: every field of an edit is optional.
+    it.each(INVALID_VALUES.filter(([, name]) => name !== 'missing'))('rejects %s: %s', async (field, _name, value) => {
+      const { movieId, author, review } = await reviewedMovie();
+
+      const res = await patchReview(review.id, author.token, { [field]: value });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.details).toEqual([expect.objectContaining({ field })]);
+      expect(await storedReviews(movieId)).toEqual([review]);
+    });
+
+    it('rejects an empty body', async () => {
+      const { author, review } = await reviewedMovie();
+
+      const res = await patchReview(review.id, author.token, {});
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.details).toEqual([{ field: 'body', message: 'At least one field is required' }]);
+    });
+
+    it.each(FORBIDDEN_FIELDS)('rejects the field %s (D31, D52)', async (field) => {
+      const { author, review } = await reviewedMovie();
+
+      const res = await patchReview(review.id, author.token, { rating: 1, [field]: ABSENT_ID });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.details).toEqual([{ field, message: 'Unknown field' }]);
+    });
+
+    it('returns 400 for a malformed id, and for an invalid body of a review that does not exist', async () => {
+      const author = await createUser('critic');
+
+      const malformed = await patchReview('123', author.token, { rating: 1 });
+      const invalid = await patchReview(ABSENT_ID, author.token, { rating: 9 });
+
+      expect(malformed.status).toBe(400);
+      expect(malformed.body.error.details).toEqual([{ field: 'id', message: 'Must be a valid id' }]);
+      expect(invalid.status).toBe(400);
+    });
+
+    it('returns 404 for a review that does not exist', async () => {
+      const author = await createUser('critic');
+
+      const res = await patchReview(ABSENT_ID, author.token, { rating: 1 });
+
+      expect(res.status).toBe(404);
+      expect(res.body.error).toEqual({ code: 'NOT_FOUND', message: 'Review not found' });
+    });
+
+    it('keeps the counters equal to the stored rating after simultaneous edits', async () => {
+      const { movieId, author, review } = await reviewedMovie();
+      const ratings = [1, 5, 2, 5, 1, 3, 5, 2, 1, 5];
+
+      const responses = await Promise.all(ratings.map((rating) => patchReview(review.id, author.token, { rating })));
+
+      expect(responses.map((res) => res.status)).toEqual(ratings.map(() => 200));
+      const [stored] = await storedReviews(movieId);
+      expect(await counters(movieId)).toEqual({ ratingSum: stored.rating, reviewCount: 1 });
     });
   });
 });

@@ -125,6 +125,35 @@ describe('ReviewRepository', () => {
     });
   });
 
+  describe('update', () => {
+    it('returns the replaced rating and exactly what is now stored', async () => {
+      const created = await repository.create(NEW_REVIEW);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      const result = await repository.update(created.id, { rating: 2 });
+
+      expect(result).toEqual({ previousRating: 4, review: { ...created, rating: 2, updatedAt: expect.any(Date) } });
+      expect(result?.review.updatedAt.getTime()).toBeGreaterThan(created.updatedAt.getTime());
+      expect(await repository.findById(created.id)).toEqual(result?.review);
+    });
+
+    it('gives each of several simultaneous edits the rating that it really replaced', async () => {
+      const { id } = await repository.create(NEW_REVIEW);
+      const ratings = [1, 5, 2, 5, 3];
+
+      const results = await Promise.all(ratings.map((rating) => repository.update(id, { rating })));
+
+      // The differences add up to the whole change only if no two edits saw the same old rating.
+      const total = results.reduce((sum, result) => sum + (result!.review.rating - result!.previousRating), 0);
+      expect(total).toBe((await repository.findById(id))!.rating - NEW_REVIEW.rating);
+    });
+
+    it('returns null for an id that does not exist and creates nothing', async () => {
+      expect(await repository.update(ABSENT_ID, { rating: 2 })).toBeNull();
+      expect(await ReviewModel.countDocuments()).toBe(0);
+    });
+  });
+
   describe('delete', () => {
     it('removes the review and returns it', async () => {
       const created = await repository.create(NEW_REVIEW);

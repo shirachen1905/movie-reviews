@@ -28,6 +28,15 @@ const toRecord = (doc: ReviewDocument & { _id: Types.ObjectId }): ReviewRecord =
   updatedAt: doc.updatedAt,
 });
 
+/** The fields that an edit may change. The movie and the author never change (D52). */
+export type ReviewChanges = Partial<Pick<NewReview, 'rating' | 'text'>>;
+
+/** What an edit did: the review as it is now, and the rating it replaced. */
+export interface ReviewUpdate {
+  previousRating: number;
+  review: ReviewRecord;
+}
+
 /** The only place that reads or writes reviews in MongoDB. */
 export class ReviewRepository {
   /** Throws DuplicateKeyError when this user already reviewed this movie. */
@@ -60,6 +69,27 @@ export class ReviewRepository {
     ]);
 
     return { reviews: docs.map(toRecord), total };
+  }
+
+  /**
+   * Writes the changes in one atomic operation and takes back the document as it was just before.
+   * Its rating is the one this edit replaced, also when other edits arrive at the same time (D53).
+   * `updatedAt` is set here, not by Mongoose, so that the returned review equals the stored one.
+   * Returns null when the review does not exist.
+   */
+  async update(id: string, changes: ReviewChanges): Promise<ReviewUpdate | null> {
+    const updatedAt = new Date();
+    const doc = await ReviewModel.findByIdAndUpdate(
+      id,
+      { $set: { ...changes, updatedAt } },
+      { returnDocument: 'before', timestamps: false, runValidators: true },
+    );
+    if (!doc) {
+      return null;
+    }
+
+    const before = toRecord(doc);
+    return { previousRating: before.rating, review: { ...before, ...changes, updatedAt } };
   }
 
   /**

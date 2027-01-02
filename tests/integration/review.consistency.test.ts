@@ -68,6 +68,20 @@ describe('Review counters', () => {
     });
   });
 
+  it('keeps the counters right when one review is edited many times at once', async () => {
+    const movie = await createMovie();
+    const user = await UserModel.create({ username: 'critic', email: 'c@example.com', passwordHash: 'not-a-hash' });
+    const userId = user._id.toString();
+    const service = new ReviewService(reviews, movies);
+    const { id } = await service.create(movie.id, userId, { rating: 3, text: 'Fine.' });
+    const ratings = Array.from({ length: 20 }, (_, n) => (n % 5) + 1);
+
+    await Promise.all(ratings.map((rating) => service.update(id, userId, { rating })));
+
+    const stored = await reviews.findById(id);
+    expect(await movies.findById(movie.id)).toMatchObject({ ratingSum: stored!.rating, reviewCount: 1 });
+  });
+
   it('leaves no review when the movie is deleted between the check and the insert (D54)', async () => {
     const movie = await createMovie();
     const user = await UserModel.create({ username: 'critic', email: 'c@example.com', passwordHash: 'not-a-hash' });

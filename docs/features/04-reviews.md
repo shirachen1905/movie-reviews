@@ -140,7 +140,7 @@ Callers of `POST` and `PATCH` must exist in the database, so the tests create re
 - [x] 2. `feat:` Review model, `create`, `findById`, `findUsernames`, unique index.
 - [x] 3. `feat:` `addToCounters` and `POST` (matrix, validation, `401` for a deleted user, `404`, `409`, deleted movie).
 - [x] 4. `feat:` `GET` list with usernames and pagination.
-- [ ] 5. `feat:` `PATCH`.
+- [x] 5. `feat:` `PATCH`.
 - [ ] 6. `feat:` `DELETE`.
 - [ ] 7. `feat:` cascade delete.
 - [ ] 8. `feat:` `recompute` and the consistency tests.
