@@ -186,6 +186,20 @@ describe('ReviewRepository', () => {
     });
   });
 
+  describe('totalsForMovie', () => {
+    it('adds up the ratings and counts the reviews of this movie only', async () => {
+      await repository.create(NEW_REVIEW);
+      await repository.create({ ...NEW_REVIEW, userId: 'd'.repeat(24), rating: 5 });
+      await repository.create({ ...NEW_REVIEW, movieId: 'c'.repeat(24), rating: 1 });
+
+      expect(await repository.totalsForMovie(MOVIE_ID)).toEqual({ ratingSum: 9, reviewCount: 2 });
+    });
+
+    it('gives 0 and 0 for a movie without reviews', async () => {
+      expect(await repository.totalsForMovie(ABSENT_ID)).toEqual({ ratingSum: 0, reviewCount: 0 });
+    });
+  });
+
   describe('findUsernames', () => {
     it('maps each user id to its username', async () => {
       const first = await createUser('Movie_Fan');

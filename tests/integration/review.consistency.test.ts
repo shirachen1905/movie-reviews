@@ -17,10 +17,10 @@ describe('Review counters', () => {
   const movies = new MovieRepository();
   const reviews = new ReviewRepository();
 
-  const createMovie = () =>
+  const createMovie = (title = 'Arrival') =>
     movies.create({
-      title: 'Arrival',
-      titleNormalized: 'arrival',
+      title,
+      titleNormalized: title.toLowerCase(),
       releaseYear: 2016,
       genres: ['Drama'],
       director: 'Denis Villeneuve',
@@ -123,6 +123,7 @@ describe('Review counters', () => {
         create: reviews.create.bind(reviews),
         update: reviews.update.bind(reviews),
         delete: reviews.delete.bind(reviews),
+        totalsForMovie: reviews.totalsForMovie.bind(reviews),
         listByMovie: reviews.listByMovie.bind(reviews),
         findUsernames: reviews.findUsernames.bind(reviews),
         findById: async (reviewId: string) => {
@@ -158,6 +159,7 @@ describe('Review counters', () => {
     // Forced order: the review is inserted, then the whole movie is deleted, then the counters.
     const service = new ReviewService(reviews, {
       findById: movies.findById.bind(movies),
+      setCounters: movies.setCounters.bind(movies),
       addToCounters: async (movieId, delta) => {
         expect(await ReviewModel.countDocuments()).toBe(2);
         await movieService.delete(movieId);
@@ -198,11 +200,111 @@ describe('Review counters', () => {
         return found;
       },
       addToCounters: movies.addToCounters.bind(movies),
+      setCounters: movies.setCounters.bind(movies),
     });
 
     await expect(service.create(movie.id, user._id.toString(), { rating: 4, text: 'Good.' })).rejects.toBeInstanceOf(
       NotFoundError,
     );
     expect(await ReviewModel.countDocuments()).toBe(0);
+  });
+
+  /** The stored counters must equal what the reviews add up to, and also the expected numbers. */
+  const expectCounters = async (movieId: string, ratingSum: number, reviewCount: number) => {
+    const movie = await movies.findById(movieId);
+    const stored = { ratingSum: movie!.ratingSum, reviewCount: movie!.reviewCount };
+
+    expect(stored).toEqual(await reviews.totalsForMovie(movieId));
+    expect(stored).toEqual({ ratingSum, reviewCount });
+  };
+
+  const author = async (username: string) => ({ id: await createUser(username), role: 'user' as const });
+
+  it('keeps the counters equal to the recomputed values through creates, edits and deletes', async () => {
+    const { id: movieId } = await createMovie();
+    const service = new ReviewService(reviews, movies);
+    const [ann, ben, cat] = [await author('ann'), await author('ben'), await author('cat')];
+
+    const first = await service.create(movieId, ann.id, { rating: 5, text: 'Great.' });
+    await expectCounters(movieId, 5, 1);
+    const second = await service.create(movieId, ben.id, { rating: 2, text: 'Weak.' });
+    await expectCounters(movieId, 7, 2);
+    await service.update(first.id, ann.id, { rating: 3 });
+    await expectCounters(movieId, 5, 2);
+    await service.create(movieId, cat.id, { rating: 4, text: 'Good.' });
+    await expectCounters(movieId, 9, 3);
+    await service.delete(second.id, ben);
+    await expectCounters(movieId, 7, 2);
+    await service.update(first.id, ann.id, { text: 'Only the text.' });
+    await expectCounters(movieId, 7, 2);
+    await service.create(movieId, ben.id, { rating: 1, text: 'Again.' });
+    await expectCounters(movieId, 8, 3);
+    await service.delete(first.id, ann);
+    await expectCounters(movieId, 5, 2);
+  });
+
+  it('leaves the counters of other movies right after a cascade delete', async () => {
+    const service = new ReviewService(reviews, movies);
+    const movieService = new MovieService(movies, reviews);
+    const { id: removed } = await createMovie('Arrival');
+    const { id: kept } = await createMovie('Dune');
+    const [ann, ben] = [await author('ann'), await author('ben')];
+    await service.create(removed, ann.id, { rating: 1, text: 'No.' });
+    await service.create(kept, ann.id, { rating: 4, text: 'Good.' });
+    await service.create(kept, ben.id, { rating: 5, text: 'Great.' });
+
+    await movieService.delete(removed);
+
+    await expectCounters(kept, 9, 2);
+    expect(await reviews.totalsForMovie(removed)).toEqual({ ratingSum: 0, reviewCount: 0 });
+  });
+
+  it('counts only one of two simultaneous creates by the same user', async () => {
+    const { id: movieId } = await createMovie();
+    const service = new ReviewService(reviews, movies);
+    const ann = await author('ann');
+    const write = () => service.create(movieId, ann.id, { rating: 4, text: 'Good.' });
+
+    const results = await Promise.allSettled([write(), write()]);
+
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    await expectCounters(movieId, 4, 1);
+  });
+
+  describe('recompute', () => {
+    /** A movie with two real reviews (4 and 5) whose counters were then damaged. */
+    const damaged = async () => {
+      const { id } = await createMovie();
+      const service = new ReviewService(reviews, movies);
+      await service.create(id, (await author('ann')).id, { rating: 4, text: 'Good.' });
+      await service.create(id, (await author('ben')).id, { rating: 5, text: 'Great.' });
+      await MovieModel.updateOne({ _id: id }, { ratingSum: 99, reviewCount: 7 }, { timestamps: false });
+      return { id, service, movie: (await movies.findById(id))! };
+    };
+
+    it('repairs wrong counters without changing updatedAt (D55)', async () => {
+      const { id, service, movie } = await damaged();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      await service.recompute(id);
+
+      expect(await movies.findById(id)).toEqual({ ...movie, ratingSum: 9, reviewCount: 2 });
+    });
+
+    it('stores 0 and 0 for a movie without reviews', async () => {
+      const { id, service } = await damaged();
+      await ReviewModel.deleteMany({});
+
+      await service.recompute(id);
+
+      await expectCounters(id, 0, 0);
+    });
+
+    it('throws NotFoundError for a movie that does not exist and creates nothing', async () => {
+      const service = new ReviewService(reviews, movies);
+
+      await expect(service.recompute(ABSENT_ID)).rejects.toBeInstanceOf(NotFoundError);
+      expect(await MovieModel.countDocuments()).toBe(0);
+    });
   });
 });

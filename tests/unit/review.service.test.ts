@@ -20,6 +20,7 @@ const setup = () => {
   const reviews = {
     create: jest.fn().mockResolvedValue(RECORD),
     delete: jest.fn().mockResolvedValue(RECORD),
+    totalsForMovie: jest.fn().mockResolvedValue({ ratingSum: 9, reviewCount: 2 }),
     findById: jest.fn().mockResolvedValue(RECORD),
     update: jest.fn().mockResolvedValue({ previousRating: 4, review: { ...RECORD, rating: 2 } }),
     listByMovie: jest.fn().mockResolvedValue({ reviews: [RECORD], total: 11 }),
@@ -28,6 +29,7 @@ const setup = () => {
   const movies = {
     findById: jest.fn().mockResolvedValue({ id: MOVIE_ID }),
     addToCounters: jest.fn().mockResolvedValue(true),
+    setCounters: jest.fn().mockResolvedValue(true),
   };
   return { reviews, movies, service: new ReviewService(reviews, movies) };
 };
@@ -252,5 +254,23 @@ describe('ReviewService.delete', () => {
 
     await expect(service.delete(RECORD.id, AUTHOR)).rejects.toBeInstanceOf(NotFoundError);
     expect(movies.addToCounters).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReviewService.recompute', () => {
+  it('stores the totals of the reviews on the movie', async () => {
+    const { reviews, movies, service } = setup();
+
+    await service.recompute(MOVIE_ID);
+
+    expect(reviews.totalsForMovie).toHaveBeenCalledWith(MOVIE_ID);
+    expect(movies.setCounters).toHaveBeenCalledWith(MOVIE_ID, { ratingSum: 9, reviewCount: 2 });
+  });
+
+  it('throws NotFoundError for a movie that does not exist', async () => {
+    const { movies, service } = setup();
+    movies.setCounters.mockResolvedValue(false);
+
+    await expect(service.recompute(MOVIE_ID)).rejects.toBeInstanceOf(NotFoundError);
   });
 });

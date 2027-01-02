@@ -143,7 +143,7 @@ Callers of `POST` and `PATCH` must exist in the database, so the tests create re
 - [x] 5. `feat:` `PATCH`.
 - [x] 6. `feat:` `DELETE`.
 - [x] 7. `feat:` cascade delete.
-- [ ] 8. `feat:` `recompute` and the consistency tests.
+- [x] 8. `feat:` `recompute` and the consistency tests.
 - [ ] 9. `docs:` README; review (findings only), `REVIEW_LOG.md`, pull request.
 
 Each code commit needs `npm test`, `typecheck`, `lint`, `build` passing. At the end, a mutation check as in plan 03 (delta from the first read, no compensation, no cascade, no unique index, no user lookup).

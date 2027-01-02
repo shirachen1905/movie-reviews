@@ -38,11 +38,12 @@ const reviewNotFound = (): NotFoundError => new NotFoundError('Review not found'
 /** The repository methods the service needs, so unit tests can pass small fakes. */
 export type ReviewStore = Pick<
   ReviewRepository,
-  'create' | 'delete' | 'findById' | 'findUsernames' | 'listByMovie' | 'update'
+  'create' | 'delete' | 'findById' | 'findUsernames' | 'listByMovie' | 'totalsForMovie' | 'update'
 >;
 export type ReviewedMovieStore = {
   findById: (id: string) => Promise<unknown>;
   addToCounters: MovieRepository['addToCounters'];
+  setCounters: MovieRepository['setCounters'];
 };
 
 export class ReviewService {
@@ -133,6 +134,17 @@ export class ReviewService {
 
     // The rating of the deleted document: `existing` may be out of date by now (D53).
     await this.movies.addToCounters(deleted.movieId, { ratingSum: -deleted.rating, reviewCount: -1 });
+  }
+
+  /**
+   * Rebuilds a movie's counters from its reviews, for the seed, the tests and repairs. Not for use
+   * while reviews are being written: a change made between the two steps is lost (plan 04, N3).
+   */
+  async recompute(movieId: string): Promise<void> {
+    const totals = await this.reviews.totalsForMovie(movieId);
+    if (!(await this.movies.setCounters(movieId, totals))) {
+      throw movieNotFound();
+    }
   }
 
   private async usernameOf(userId: string): Promise<string> {

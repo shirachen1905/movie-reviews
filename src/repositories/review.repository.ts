@@ -1,7 +1,8 @@
-import type { Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { ReviewModel, type ReviewDocument } from '../models/review.model';
 import { UserModel } from '../models/user.model';
 import type { PageRequest } from '../utils/pagination';
+import type { CounterDelta } from './movie.repository';
 import { DuplicateKeyError, duplicateKeyField } from './DuplicateKeyError';
 
 export interface NewReview {
@@ -99,6 +100,19 @@ export class ReviewRepository {
   async delete(id: string): Promise<ReviewRecord | null> {
     const doc = await ReviewModel.findByIdAndDelete(id);
     return doc ? toRecord(doc) : null;
+  }
+
+  /** What the movie's counters should be, calculated from its reviews (SPEC 4.4). */
+  async totalsForMovie(movieId: string): Promise<CounterDelta> {
+    const [totals] = await ReviewModel.aggregate<CounterDelta>([
+      // An aggregation does not turn a string into an ObjectId by itself.
+      { $match: { movie: new Types.ObjectId(movieId) } },
+      { $group: { _id: null, ratingSum: { $sum: '$rating' }, reviewCount: { $sum: 1 } } },
+      { $project: { _id: 0 } },
+    ]);
+
+    // No reviews: the aggregation returns no group at all.
+    return totals ?? { ratingSum: 0, reviewCount: 0 };
   }
 
   /** Removes every review of a movie, when the movie itself is deleted (D11). */

@@ -177,6 +177,19 @@ export class MovieRepository {
     return matchedCount === 1;
   }
 
+  /**
+   * Overwrites the counters with recomputed values, without changing `updatedAt` (D55).
+   * Returns false when the movie does not exist.
+   */
+  async setCounters(id: string, { ratingSum, reviewCount }: CounterDelta): Promise<boolean> {
+    const { matchedCount } = await MovieModel.updateOne(
+      { _id: id },
+      { $set: { ratingSum, reviewCount } },
+      { timestamps: false },
+    );
+    return matchedCount === 1;
+  }
+
   /** Returns false when the movie does not exist. */
   async delete(id: string): Promise<boolean> {
     const { deletedCount } = await MovieModel.deleteOne({ _id: id });
