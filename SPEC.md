@@ -274,7 +274,7 @@ Four layers; a request goes through them in this order:
 | API | complete HTTP flows: permission matrix (anonymous, user, admin, owner), status codes, error format, validation | `supertest` against the app |
 
 - Work order for every feature (the lecturer's top-down TDD): define the API contract, write failing API tests, then build route, controller and service step by step, add service unit tests, make everything pass, refactor.
-- **One commit per TDD cycle** (test and implementation together). Because the history will not show test-first by itself, record real facts (for example which tests failed first) in the PR description or `REVIEW_LOG.md`, and **only if it actually happened**.
+- **One commit per TDD cycle** (test and implementation together). Because the history will not show test-first by itself, record real facts (for example which tests failed first) in the PR description, and **only if it actually happened**.
 - Mandatory consistency tests: counters equal the recomputed values after add/edit/delete sequences; after the seed; after cascade delete.
 
 ## 9. Sample data (seed)
@@ -288,7 +288,7 @@ Four layers; a request goes through them in this order:
 ## 10. Git and team workflow
 **[Decision D41]**
 - GitHub Flow: a branch per task, commits, a pull request, merge to `main`, delete the branch. Nobody commits directly to `main`.
-- Every pull request is reviewed by the other team member before merging; real reviews are logged in `REVIEW_LOG.md`.
+- Every pull request is reviewed by the other team member before merging.
 - Commit messages follow Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`).
 - **[Proposed]** Branch names: `feature/<name>`, `fix/<name>`, `docs/<name>`.
 - Division of work: one person first builds the project skeleton (Express, TypeScript, database connection, error and auth middleware) in a pull request that the other reviews. After that: **Person A** — users, register/login, movies. **Person B** — reviews, rating counters, seed data. Names are assigned by the team.
