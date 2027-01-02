@@ -1,0 +1,55 @@
+import type { Types } from 'mongoose';
+import { ReviewModel, type ReviewDocument } from '../models/review.model';
+import { UserModel } from '../models/user.model';
+import { DuplicateKeyError, duplicateKeyField } from './DuplicateKeyError';
+
+export interface NewReview {
+  movieId: string;
+  userId: string;
+  rating: number;
+  text: string;
+}
+
+/** A stored review as the rest of the code sees it: a plain object, never a Mongoose document. */
+export interface ReviewRecord extends NewReview {
+  id: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const toRecord = (doc: ReviewDocument & { _id: Types.ObjectId }): ReviewRecord => ({
+  id: doc._id.toString(),
+  movieId: doc.movie.toString(),
+  userId: doc.user.toString(),
+  rating: doc.rating,
+  text: doc.text,
+  createdAt: doc.createdAt,
+  updatedAt: doc.updatedAt,
+});
+
+/** The only place that reads or writes reviews in MongoDB. */
+export class ReviewRepository {
+  /** Throws DuplicateKeyError when this user already reviewed this movie. */
+  async create({ movieId, userId, rating, text }: NewReview): Promise<ReviewRecord> {
+    try {
+      return toRecord(await ReviewModel.create({ movie: movieId, user: userId, rating, text }));
+    } catch (error) {
+      const field = duplicateKeyField(error);
+      throw field ? new DuplicateKeyError(field) : error;
+    }
+  }
+
+  async findById(id: string): Promise<ReviewRecord | null> {
+    const doc = await ReviewModel.findById(id);
+    return doc ? toRecord(doc) : null;
+  }
+
+  /**
+   * The usernames of the given users, by id, in one query (plan 04, N2). An id without a user is
+   * not in the map.
+   */
+  async findUsernames(ids: string[]): Promise<Map<string, string>> {
+    const users = await UserModel.find({ _id: { $in: ids } }, { username: 1 });
+    return new Map(users.map((user) => [user._id.toString(), user.username]));
+  }
+}

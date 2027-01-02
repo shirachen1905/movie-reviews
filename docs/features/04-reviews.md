@@ -137,7 +137,7 @@ Callers of `POST` and `PATCH` must exist in the database, so the tests create re
 
 ## Tasks (one commit each, only when the owner asks)
 - [x] 1. `docs:` this plan; approved decisions in `SPEC.md`.
-- [ ] 2. `feat:` Review model, `create`, `findById`, `findUsernames`, unique index.
+- [x] 2. `feat:` Review model, `create`, `findById`, `findUsernames`, unique index.
 - [ ] 3. `feat:` `addToCounters` and `POST` (matrix, validation, `401` for a deleted user, `404`, `409`, deleted movie).
 - [ ] 4. `feat:` `GET` list with usernames and pagination.
 - [ ] 5. `feat:` `PATCH`.
