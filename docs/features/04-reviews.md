@@ -144,7 +144,7 @@ Callers of `POST` and `PATCH` must exist in the database, so the tests create re
 - [x] 6. `feat:` `DELETE`.
 - [x] 7. `feat:` cascade delete.
 - [x] 8. `feat:` `recompute` and the consistency tests.
-- [ ] 9. `docs:` README; review (findings only), `REVIEW_LOG.md`, pull request.
+- [ ] 9. `docs:` README; review (findings only), summary under Result, pull request.
 
 Each code commit needs `npm test`, `typecheck`, `lint`, `build` passing. At the end, a mutation check as in plan 03 (delta from the first read, no compensation, no cascade, no unique index, no user lookup).
 
@@ -167,4 +167,35 @@ Self-review by the AI agent that wrote the plan, on 2027-01-02, against `SPEC.md
 - `npm audit` (report only, 2027-01-02). Production (`--omit=dev`): 2 moderate (`mongodb`, and `mongoose` which depends on it), none high or critical. With development dependencies: 26 (4 critical, 1 high, 21 moderate), from packages under `mongodb-memory-server`, `jest` and `nodemon`. `npm install` also listed 4 packages with install scripts not covered by `allowScripts`. The owner asked not to update packages in this branch.
 
 ## Result
-Not started.
+
+### 2027-01-02
+
+**Delivered:** tasks 2–8, as in the Design section, and the README part of task 9. Done earlier than planned: `ReviewRepository.delete` and the first consistency test (both in task 3). Each of tasks 2–8 is one commit.
+
+**Order of work:** the tests of each task were written first and seen failing. In tasks 3–7 the API tests failed on behavior, before their route or logic existed (task 2 failed only on a missing module). Service and repository tests failed against empty stubs. In task 8 the mixed-sequence, cascade and parallel-create tests failed only because the stub reported zero totals: the counters were already correct.
+
+**Verification (Node 26.13.0):** 28 test suites, 615 tests. `npm run typecheck`, `npm run lint` and `npm run build` exit 0. Not run on another Node version or operating system, and not against a running server.
+
+**Mutation check:** each deliberate break was caught by at least one test: counter change taken from the first read (edit, and delete), no removal of a review of a deleted movie, no cascade, no unique index, no user lookup, and `recompute` changing `updatedAt`.
+
+**Review of the branch (2027-01-02, at `3111178`):** by Claude Sonnet 5.6, the AI agent that also wrote the code, so it is not independent. The decisions are the owner's. No high-severity finding; 12 medium and low findings.
+
+Fixed (documentation only):
+- The README said the server never looks the user up, without the D57 exception.
+- The README test description and folder layout did not include the reviews.
+- SPEC section 13 did not list the orphan-review limit.
+- This Result section was empty.
+
+Deferred:
+- Nothing can run `recompute` yet (no script, no endpoint): to the seed feature.
+- `npm audit` (see the notes above): to a separate dependency branch.
+- The SPEC header still says nothing is implemented: to the final documentation update.
+
+Will not be fixed:
+- No code change for orphan reviews left when the cascade fails after the movie is deleted (accepted in D54, now in SPEC 13). No test covers an orphan review.
+- D53–D56 are recorded only in the SPEC decision log, not in sections 4.4 and 5.2.
+- Small points with no effect on API behavior: `ReviewedMovieStore` is declared differently from the other store types; the review repository imports `CounterDelta` from the movie repository and uses it for totals too; `movieNotFound` is written in two services; one API test signs a token it already has; `totalsForMovie` with a malformed id throws a database library error, not `NotFoundError` (found by reading the code, not by running it).
+
+Also checked, with no finding: layer boundaries, input validation and ownership checks, environment variables and secrets (pattern search of the branch diff), and code style. Not checked: the branch against `docs/assignment.pdf`.
+
+**Still open:** D51 waits for Roni; the pull request and Roni's review.

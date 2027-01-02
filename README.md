@@ -95,7 +95,7 @@ Adding, editing or deleting a review updates the movie's `reviewCount` and `aver
 
 - Send the token as `Authorization: Bearer <token>`. It is valid for `JWT_EXPIRES_IN` (default 1 hour). There is no refresh token: log in again.
 - Registration always creates a `user`. There is no API to create or promote an admin. The first admin is created outside the API (the seed command, still to come).
-- The token carries the user id and role, and the server does not look the user up on each request. **A role changed directly in the database applies only after the user logs in again.**
+- The token carries the user id and role, and the server does not look the user up on each request. The one exception is creating or editing a review: the server looks up the author's username, and answers `401` if the user no longer exists. **A role changed directly in the database applies only after the user logs in again.**
 
 ## Test
 
@@ -105,7 +105,7 @@ npm run typecheck    # tsc --noEmit, includes the tests
 npm run lint         # ESLint
 ```
 
-Integration tests and the auth and movies API tests use `mongodb-memory-server`, so no local MongoDB is needed. **The first run downloads a mongod binary (about 75 MB) and can take over a minute** (85 seconds on the first run here). Later runs take about 1 second for that suite.
+Integration tests and the auth, movies and reviews API tests use `mongodb-memory-server`, so no local MongoDB is needed. **The first run downloads a mongod binary (about 75 MB) and can take over a minute** (85 seconds on the first run here). Later runs take about 1 second for that suite.
 
 ## Architecture
 
@@ -131,18 +131,18 @@ src/
   server.ts         connects to MongoDB, then listens
   config/           env.ts (validated environment), database.ts
   container.ts      wires repositories into services and services into controllers
-  routes/           index.ts, health.routes.ts, auth.routes.ts, movie.routes.ts
-  controllers/      health.controller.ts, auth.controller.ts, movie.controller.ts
-  services/         auth.service.ts (register, login), movie.service.ts
-  repositories/     user.repository.ts, movie.repository.ts, DuplicateKeyError.ts
-  models/           user.model.ts, movie.model.ts, collation.ts
-  validators/       Zod request schemas (auth, movie, common)
+  routes/           index.ts, health.routes.ts, auth.routes.ts, movie.routes.ts, review.routes.ts
+  controllers/      health.controller.ts, auth.controller.ts, movie.controller.ts, review.controller.ts
+  services/         auth.service.ts (register, login), movie.service.ts, review.service.ts
+  repositories/     user.repository.ts, movie.repository.ts, review.repository.ts, DuplicateKeyError.ts
+  models/           user.model.ts, movie.model.ts, review.model.ts, collation.ts
+  validators/       Zod request schemas (auth, movie, review, common)
   middlewares/      authenticate, requireRole, validate, errorHandler, notFound
   errors/           custom error classes
   types/            auth types, genre list, Express request typing
   utils/            asyncHandler, password (bcrypt), token (JWT signing), text (title and name cleaning, search escaping), rating, pagination
 tests/
-  api/              HTTP tests with supertest (the auth and movies tests use mongodb-memory-server)
+  api/              HTTP tests with supertest (the auth, movies and reviews tests use mongodb-memory-server)
   unit/             middleware, config, error, service and utility tests
   integration/      tests against mongodb-memory-server
   setup/            test environment and MongoDB helper

@@ -372,6 +372,7 @@ Numbering follows the questions of the design discussion. The details of search 
 - Different spellings of a director or actor (beyond extra spaces and letter case) count as different people. Duplicate names are only detected inside a single movie's `cast`, not across movies.
 - A role changed directly in the database applies only after the next login.
 - A crash between the two writes of a review operation could leave counters inconsistent (mitigated by tests and `recompute`).
+- A crash or database error after a movie is deleted and before its reviews are deleted leaves reviews of a movie that no longer exists (D54). No route lists them, but they can still be edited or deleted by id. Repeating `DELETE /movies/:id` gives `404` and does not remove them, and `recompute` does not either.
 
 ## 14. Open decisions
 
