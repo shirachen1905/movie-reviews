@@ -1,9 +1,12 @@
 import { createAuthController } from './controllers/auth.controller';
 import { createMovieController } from './controllers/movie.controller';
+import { createReviewController } from './controllers/review.controller';
 import { MovieRepository } from './repositories/movie.repository';
+import { ReviewRepository } from './repositories/review.repository';
 import { UserRepository } from './repositories/user.repository';
 import { AuthService } from './services/auth.service';
 import { MovieService } from './services/movie.service';
+import { ReviewService } from './services/review.service';
 import { passwordHasher } from './utils/password';
 import { signAccessToken } from './utils/token';
 
@@ -13,9 +16,12 @@ import { signAccessToken } from './utils/token';
 
 const userRepository = new UserRepository();
 const movieRepository = new MovieRepository();
+const reviewRepository = new ReviewRepository();
 
 const authService = new AuthService(userRepository, passwordHasher, signAccessToken);
 const movieService = new MovieService(movieRepository);
+const reviewService = new ReviewService(reviewRepository, movieRepository);
 
 export const authController = createAuthController(authService);
 export const movieController = createMovieController(movieService);
+export const reviewController = createReviewController(reviewService);

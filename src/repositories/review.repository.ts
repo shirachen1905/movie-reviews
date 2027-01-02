@@ -45,6 +45,15 @@ export class ReviewRepository {
   }
 
   /**
+   * Finds and removes in one atomic operation, so only one of two callers gets the review.
+   * Returns null when it does not exist.
+   */
+  async delete(id: string): Promise<ReviewRecord | null> {
+    const doc = await ReviewModel.findByIdAndDelete(id);
+    return doc ? toRecord(doc) : null;
+  }
+
+  /**
    * The usernames of the given users, by id, in one query (plan 04, N2). An id without a user is
    * not in the map.
    */

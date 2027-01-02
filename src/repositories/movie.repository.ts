@@ -30,6 +30,12 @@ export interface MovieRecord extends NewMovie {
   updatedAt: Date;
 }
 
+/** How much to add to a movie's counters. Negative numbers subtract. */
+export interface CounterDelta {
+  ratingSum: number;
+  reviewCount: number;
+}
+
 export interface MovieFilters {
   title?: string;
   director?: string;
@@ -155,6 +161,20 @@ export class MovieRepository {
     } catch (error) {
       throw translateDuplicate(error);
     }
+  }
+
+  /**
+   * Changes the rating counters in one atomic `$inc`, so changes made at the same time are all
+   * counted (SPEC 4.4, D12, D13). `updatedAt` is left alone: a review is not an edit of the movie
+   * (D55). Returns false when the movie does not exist.
+   */
+  async addToCounters(id: string, { ratingSum, reviewCount }: CounterDelta): Promise<boolean> {
+    const { matchedCount } = await MovieModel.updateOne(
+      { _id: id },
+      { $inc: { ratingSum, reviewCount } },
+      { timestamps: false },
+    );
+    return matchedCount === 1;
   }
 
   /** Returns false when the movie does not exist. */

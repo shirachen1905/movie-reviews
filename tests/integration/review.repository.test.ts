@@ -80,6 +80,22 @@ describe('ReviewRepository', () => {
     });
   });
 
+  describe('delete', () => {
+    it('removes the review and returns it', async () => {
+      const created = await repository.create(NEW_REVIEW);
+
+      expect(await repository.delete(created.id)).toEqual(created);
+      expect(await ReviewModel.countDocuments()).toBe(0);
+    });
+
+    it('returns null when the review is already gone', async () => {
+      const { id } = await repository.create(NEW_REVIEW);
+      await repository.delete(id);
+
+      expect(await repository.delete(id)).toBeNull();
+    });
+  });
+
   describe('findUsernames', () => {
     it('maps each user id to its username', async () => {
       const first = await createUser('Movie_Fan');

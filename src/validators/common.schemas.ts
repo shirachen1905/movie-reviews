@@ -7,6 +7,9 @@ export const idParamsSchema = z.object({
 
 export type IdParams = z.infer<typeof idParamsSchema>;
 
+/** Path parameters of routes under `/movies/:movieId`. */
+export const movieIdParamsSchema = z.object({ movieId: idParamsSchema.shape.id });
+
 /** Query values arrive as text. Only plain digits are accepted, so "1.5", "1e3" and "" fail. */
 export const queryInteger = z.string().regex(/^\d+$/, 'Must be a whole number').transform(Number);
 
