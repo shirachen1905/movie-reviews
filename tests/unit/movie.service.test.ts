@@ -31,7 +31,8 @@ const setup = () => {
     update: jest.fn().mockResolvedValue(RECORD),
     delete: jest.fn().mockResolvedValue(true),
   };
-  return { movies, service: new MovieService(movies) };
+  const reviews = { deleteByMovie: jest.fn().mockResolvedValue(undefined) };
+  return { movies, reviews, service: new MovieService(movies, reviews) };
 };
 
 describe('MovieService', () => {
@@ -87,6 +88,23 @@ describe('MovieService', () => {
     await service.update(RECORD.id, { releaseYear: 1997 });
 
     expect(movies.update).toHaveBeenCalledWith(RECORD.id, { releaseYear: 1997 });
+  });
+
+  it('delete removes the movie first and then its reviews (D11, D54)', async () => {
+    const { movies, reviews, service } = setup();
+
+    await service.delete(RECORD.id);
+
+    expect(reviews.deleteByMovie).toHaveBeenCalledWith(RECORD.id);
+    expect(movies.delete.mock.invocationCallOrder[0]).toBeLessThan(reviews.deleteByMovie.mock.invocationCallOrder[0]);
+  });
+
+  it('delete keeps all reviews when the movie does not exist', async () => {
+    const { movies, reviews, service } = setup();
+    movies.delete.mockResolvedValue(false);
+
+    await expect(service.delete(RECORD.id)).rejects.toBeInstanceOf(NotFoundError);
+    expect(reviews.deleteByMovie).not.toHaveBeenCalled();
   });
 
   it('turns a missing movie into NotFoundError', async () => {

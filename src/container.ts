@@ -19,7 +19,7 @@ const movieRepository = new MovieRepository();
 const reviewRepository = new ReviewRepository();
 
 const authService = new AuthService(userRepository, passwordHasher, signAccessToken);
-const movieService = new MovieService(movieRepository);
+const movieService = new MovieService(movieRepository, reviewRepository);
 const reviewService = new ReviewService(reviewRepository, movieRepository);
 
 export const authController = createAuthController(authService);

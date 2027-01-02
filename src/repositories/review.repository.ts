@@ -101,6 +101,11 @@ export class ReviewRepository {
     return doc ? toRecord(doc) : null;
   }
 
+  /** Removes every review of a movie, when the movie itself is deleted (D11). */
+  async deleteByMovie(movieId: string): Promise<void> {
+    await ReviewModel.deleteMany({ movie: movieId });
+  }
+
   /**
    * The usernames of the given users, by id, in one query (plan 04, N2). An id without a user is
    * not in the map.

@@ -6,6 +6,7 @@ import { ReviewModel } from '../../src/models/review.model';
 import { UserModel } from '../../src/models/user.model';
 import { MovieRepository } from '../../src/repositories/movie.repository';
 import { ReviewRepository } from '../../src/repositories/review.repository';
+import { MovieService } from '../../src/services/movie.service';
 import { ReviewService } from '../../src/services/review.service';
 import { MONGO_START_TIMEOUT_MS, startMongoServer, stopMongoServer, testConnectOptions } from '../setup/mongo';
 
@@ -136,6 +137,54 @@ describe('Review counters', () => {
     await deleting.delete(id, author);
 
     expect(await movies.findById(movie.id)).toMatchObject({ ratingSum: 5, reviewCount: 1 });
+  });
+
+  const createUser = async (username: string): Promise<string> => {
+    const user = await UserModel.create({ username, email: `${username}@example.com`, passwordHash: 'not-a-hash' });
+    return user._id.toString();
+  };
+
+  /** A movie that already has one review, and the two real services. */
+  const reviewedMovie = async () => {
+    const movie = await createMovie();
+    const service = new ReviewService(reviews, movies);
+    await service.create(movie.id, await createUser('early'), { rating: 5, text: 'Great.' });
+    return { movie, service, movieService: new MovieService(movies, reviews) };
+  };
+
+  it('leaves no review when the movie is deleted between the insert and the counters (D54)', async () => {
+    const { movie, movieService } = await reviewedMovie();
+    const userId = await createUser('late');
+    // Forced order: the review is inserted, then the whole movie is deleted, then the counters.
+    const service = new ReviewService(reviews, {
+      findById: movies.findById.bind(movies),
+      addToCounters: async (movieId, delta) => {
+        expect(await ReviewModel.countDocuments()).toBe(2);
+        await movieService.delete(movieId);
+        return movies.addToCounters(movieId, delta);
+      },
+    });
+
+    await expect(service.create(movie.id, userId, { rating: 4, text: 'Good.' })).rejects.toBeInstanceOf(NotFoundError);
+    expect(await ReviewModel.countDocuments()).toBe(0);
+  });
+
+  it('leaves no review when one is written while the movie is being deleted (D54)', async () => {
+    const { movie, service } = await reviewedMovie();
+    const userId = await createUser('late');
+    let late: PromiseSettledResult<unknown> | undefined;
+    // Right after the reviews are removed, someone tries to write a new one.
+    const movieService = new MovieService(movies, {
+      deleteByMovie: async (movieId: string) => {
+        await reviews.deleteByMovie(movieId);
+        [late] = await Promise.allSettled([service.create(movieId, userId, { rating: 4, text: 'Good.' })]);
+      },
+    });
+
+    await movieService.delete(movie.id);
+
+    expect(late?.status).toBe('rejected');
+    expect(await ReviewModel.countDocuments()).toBe(0);
   });
 
   it('leaves no review when the movie is deleted between the check and the insert (D54)', async () => {

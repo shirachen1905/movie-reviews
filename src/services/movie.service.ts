@@ -1,6 +1,7 @@
 import { ConflictError, NotFoundError } from '../errors';
 import { DuplicateKeyError } from '../repositories/DuplicateKeyError';
 import type { MovieFields, MovieRecord, MovieRepository, MovieSearch } from '../repositories/movie.repository';
+import type { ReviewRepository } from '../repositories/review.repository';
 import { toPage, type Page } from '../utils/pagination';
 import { averageRating } from '../utils/rating';
 import { normalizeTitle } from '../utils/text';
@@ -43,8 +44,14 @@ const translateDuplicate = (error: unknown): unknown =>
 /** The repository methods the service needs, so unit tests can pass a small fake. */
 export type MovieStore = Pick<MovieRepository, 'create' | 'findById' | 'search' | 'update' | 'delete'>;
 
+/** What deleting a movie needs from the reviews. */
+export type MovieReviewStore = Pick<ReviewRepository, 'deleteByMovie'>;
+
 export class MovieService {
-  constructor(private readonly movies: MovieStore) {}
+  constructor(
+    private readonly movies: MovieStore,
+    private readonly reviews: MovieReviewStore,
+  ) {}
 
   /** `createdBy` is the id of the admin from the token (D9). */
   async create(input: MovieInput, createdBy: string): Promise<PublicMovie> {
@@ -92,11 +99,14 @@ export class MovieService {
     return toPublicMovie(movie);
   }
 
-  // SPEC 4.4 and D11: deleting a movie must also delete its reviews. There is no Review model yet;
-  // the reviews feature adds that here (plan 03, plan review finding 1).
+  /**
+   * Deletes the movie and then its reviews (D11). The movie goes first: from then on no new review
+   * can be counted, so one written at the same moment removes itself (D54).
+   */
   async delete(id: string): Promise<void> {
     if (!(await this.movies.delete(id))) {
       throw movieNotFound();
     }
+    await this.reviews.deleteByMovie(id);
   }
 }

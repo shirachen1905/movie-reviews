@@ -685,4 +685,38 @@ describe('Reviews API', () => {
       expect(await counters(movieId)).toEqual({ ratingSum: 5, reviewCount: 1 });
     });
   });
+
+  describe('DELETE /movies/:id (D11)', () => {
+    const deleteMovie = (movieId: string, token: string) =>
+      request(app).delete(`/movies/${movieId}`).set('Authorization', token);
+
+    it('also deletes the reviews of that movie, and no others', async () => {
+      const { movieId, author, review } = await reviewedMovie();
+      const admin = await createUser('boss', 'admin');
+      const otherMovieId = await createMovie('Dune');
+      await postReview(otherMovieId, author.token);
+
+      expect((await deleteMovie(movieId, admin.token)).status).toBe(204);
+
+      expect(await ReviewModel.countDocuments({ movie: movieId })).toBe(0);
+      expect(await ReviewModel.countDocuments({ movie: otherMovieId })).toBe(1);
+      expect((await patchReview(review.id, author.token, { rating: 1 })).status).toBe(404);
+    });
+
+    it('returns 404 for a movie that does not exist and deletes no reviews', async () => {
+      const admin = await createUser('boss', 'admin');
+      // A review without a movie, which only a crash could leave behind.
+      await storeReview(ABSENT_ID, admin.id, day(1));
+
+      expect((await deleteMovie(ABSENT_ID, admin.token)).status).toBe(404);
+      expect(await ReviewModel.countDocuments()).toBe(1);
+    });
+
+    it('keeps the reviews when the caller is not an admin', async () => {
+      const { movieId, author } = await reviewedMovie();
+
+      expect((await deleteMovie(movieId, author.token)).status).toBe(403);
+      expect(await ReviewModel.countDocuments()).toBe(1);
+    });
+  });
 });

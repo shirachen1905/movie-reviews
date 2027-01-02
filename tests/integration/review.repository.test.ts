@@ -170,6 +170,22 @@ describe('ReviewRepository', () => {
     });
   });
 
+  describe('deleteByMovie', () => {
+    it('removes all reviews of the movie and no others', async () => {
+      await repository.create(NEW_REVIEW);
+      await repository.create({ ...NEW_REVIEW, userId: 'd'.repeat(24) });
+      const other = await repository.create({ ...NEW_REVIEW, movieId: 'c'.repeat(24) });
+
+      await repository.deleteByMovie(MOVIE_ID);
+
+      expect((await ReviewModel.find()).map((review) => review._id.toString())).toEqual([other.id]);
+    });
+
+    it('does nothing for a movie without reviews', async () => {
+      await expect(repository.deleteByMovie(ABSENT_ID)).resolves.toBeUndefined();
+    });
+  });
+
   describe('findUsernames', () => {
     it('maps each user id to its username', async () => {
       const first = await createUser('Movie_Fan');

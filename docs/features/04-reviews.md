@@ -142,7 +142,7 @@ Callers of `POST` and `PATCH` must exist in the database, so the tests create re
 - [x] 4. `feat:` `GET` list with usernames and pagination.
 - [x] 5. `feat:` `PATCH`.
 - [x] 6. `feat:` `DELETE`.
-- [ ] 7. `feat:` cascade delete.
+- [x] 7. `feat:` cascade delete.
 - [ ] 8. `feat:` `recompute` and the consistency tests.
 - [ ] 9. `docs:` README; review (findings only), `REVIEW_LOG.md`, pull request.
 
