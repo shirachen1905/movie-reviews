@@ -121,7 +121,8 @@ The average rating is **derived** (`ratingSum / reviewCount`) and **not stored**
 | `text` | required, 1–2000 chars |
 
 Unique index on `(movie, user)` enforces one review per user per movie.
-**[Proposed]** After creation `movie` and `user` cannot change; only `rating` and `text` are editable. **[Proposed]** Review responses include the author's `id` and `username`.
+**[Decision D52]** After creation `movie` and `user` cannot change; only `rating` and `text` are editable.
+**[Decision D51, waiting for Roni]** A review in a response is `{ "id", "movieId", "author": { "id", "username" }, "rating", "text", "createdAt", "updatedAt" }`.
 
 ### 4.4 Rating counters
 **[Decision D12, D13]**
@@ -202,7 +203,7 @@ Updates use `PATCH` (partial update). The lecturer's slides mention `PUT`; `PATC
 - Errors: `{ "error": { "code": "...", "message": "...", "details": [{ "field": "...", "message": "..." }] } }`; `details` only for validation errors.
 
 ### 5.4 Status codes
-**[Decision D25]**
+**[Decision D25, D57]**
 
 | Situation | Code |
 |---|---|
@@ -210,7 +211,7 @@ Updates use `PATCH` (partial update). The lecturer's slides mention `PUT`; `PATC
 | Read, update | `200` |
 | Delete succeeded | `204` (no body) |
 | Validation failed, malformed id, invalid query parameter, unknown field in a request body, malformed or oversized JSON body, other malformed requests rejected by Express (D43, D44) | `400` |
-| Missing, invalid or expired token; wrong login | `401` |
+| Missing, invalid or expired token; wrong login; on `POST` and `PATCH` of a review, a valid token whose user no longer exists (D57) | `401` |
 | Authenticated but not allowed (role or ownership) | `403` |
 | Resource not found | `404` |
 | Duplicate: existing movie, existing review, email or username already taken | `409` |
@@ -228,10 +229,11 @@ Updates use `PATCH` (partial update). The lecturer's slides mention `PUT`; `PATC
 - Validation is done with Zod at the API boundary (body, path parameters, query parameters). Mongoose schemas stay as a safety net (required fields, enums, unique indexes) without duplicating every rule.
 
 ## 6. Authentication
-**[Decision D26, D27]**
+**[Decision D26, D27, D57]**
 - One JWT **access token** only. **[Open]** A refresh token is not included (see section 14).
 - Lifetime: 1 hour, configurable by environment variable.
 - Token payload: user id (`sub`) and `role`. The server trusts the signed token and does not query the database on every request. Consequence: a role changed directly in the database applies only after the user logs in again (to be noted in the README).
+- **Exception (D57):** creating and editing a review look up the caller, because the response contains the `username`. If the user of a valid token no longer exists, the answer is `401` and nothing is saved or changed. Deleting a review and the movie routes still trust the token alone.
 - Secret: `JWT_SECRET` from the environment. Never committed. `.env.example` documents the variables.
 - Token is sent as `Authorization: Bearer <token>`. **[Decision]**
 - Registration returns the user; login returns the token (two separate steps).
@@ -355,6 +357,13 @@ Alternatives that were considered and not chosen are listed with the reason.
 | D48 | Movies without reviews are last when sorting by `averageRating`, for both `asc` and `desc` | A movie without a rating is neither the best nor the worst. Rejected: MongoDB's own order, which puts `null` first in `asc`. |
 | D49 | An unknown query parameter of `GET /movies` gives `400` | A misspelled filter (`?titel=x`) would otherwise return the full list and look like a real result. Consistent with D31. Rejected: ignoring it. |
 | D50 | `averageRating` is rounded to one decimal, and sorting uses the exact value. `createdBy`, `ratingSum` and `titleNormalized` are not in responses | One decimal is enough for display. The other fields are internal or audit data, and the endpoint is public. |
+| D51 | **Waiting for Roni.** A review response is `{ id, movieId, author: { id, username }, rating, text, createdAt, updatedAt }` | The author's name is what a reader needs, and the id identifies the author. Rejected: flat `userId` and `username`; the id only. |
+| D52 | A review's `movie` and `user` never change; `PATCH` accepts only `rating` and `text` | Rejected: moving a review to another movie (two counters to correct). |
+| D53 | The change to the counters is computed from the document returned by the atomic write itself: the document before the edit, or the deleted document | Two simultaneous requests each get the real previous value. Rejected: reading first and then writing (the counters drift); transactions (D13); recomputing after every write (reads all reviews and can still write a stale total). |
+| D54 | Creating a review checks the movie, inserts, then increments the counters. If the movie is gone at the increment, the new review is deleted and the answer is `404`. Deleting a movie deletes the movie first, then its reviews | No orphan reviews when both happen at once. Accepted limits: counters can be briefly behind; a crash between the two writes can leave them wrong until `recompute`, or leave invisible orphan reviews. Rejected: checking only before the insert; incrementing before the insert; deleting the reviews first; soft delete. |
+| D55 | Changing the counters does not change the movie's `updatedAt` | `updatedAt` keeps meaning that the movie was edited. Rejected: every review changes it. |
+| D56 | `GET /movies/:movieId/reviews` accepts only `page` and `limit`; any other parameter, including `sort` and `order`, gives `400` | Newest first is the only order needed. Consistent with D49. Rejected: sorting by rating or date; ignoring unknown parameters. |
+| D57 | `POST` and `PATCH` of a review look up the caller before writing. If the user of a valid token no longer exists, the answer is `401` and nothing is saved or changed. An exception to sections 5.4 and 6 | The response needs the `username`, and an old token (for example after the seed cleared the users) must not create a review without an author. Rejected: trusting the token and saving it; `404` or `500`; checking the user on every authenticated request. |
 
 Numbering follows the questions of the design discussion. The details of search fields and sort tie-breaking that were discussed as separate questions are part of D17 and D18, so the log has no separate entries for them.
 
