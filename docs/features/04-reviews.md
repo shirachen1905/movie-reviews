@@ -139,7 +139,7 @@ Callers of `POST` and `PATCH` must exist in the database, so the tests create re
 - [x] 1. `docs:` this plan; approved decisions in `SPEC.md`.
 - [x] 2. `feat:` Review model, `create`, `findById`, `findUsernames`, unique index.
 - [x] 3. `feat:` `addToCounters` and `POST` (matrix, validation, `401` for a deleted user, `404`, `409`, deleted movie).
-- [ ] 4. `feat:` `GET` list with usernames and pagination.
+- [x] 4. `feat:` `GET` list with usernames and pagination.
 - [ ] 5. `feat:` `PATCH`.
 - [ ] 6. `feat:` `DELETE`.
 - [ ] 7. `feat:` cascade delete.
@@ -164,7 +164,7 @@ Self-review by the AI agent that wrote the plan, on 2027-01-02, against `SPEC.md
 11. SPEC 6 says the server trusts the token without a database query, and SPEC 5.4 lists `401` only for a missing, invalid or expired token. The user lookup on `POST` and `PATCH` is a narrow exception to both. `DELETE` and the movie routes still trust the token alone. *D57; `SPEC.md` 5.4 and 6 are updated with it.*
 
 ## Notes for the final review
-- `npm audit` (report only, 2027-01-02): 26 vulnerabilities (4 critical, 1 high, 21 moderate). Among them: `mongodb`, used by `mongoose` (a runtime dependency), and packages under `mongodb-memory-server`, `jest` and `nodemon` (development only). `npm install` also listed 4 packages with install scripts not covered by `allowScripts`. The owner asked not to run `npm audit fix`.
+- `npm audit` (report only, 2027-01-02). Production (`--omit=dev`): 2 moderate (`mongodb`, and `mongoose` which depends on it), none high or critical. With development dependencies: 26 (4 critical, 1 high, 21 moderate), from packages under `mongodb-memory-server`, `jest` and `nodemon`. `npm install` also listed 4 packages with install scripts not covered by `allowScripts`. The owner asked not to update packages in this branch.
 
 ## Result
 Not started.

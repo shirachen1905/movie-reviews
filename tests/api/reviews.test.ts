@@ -1,4 +1,5 @@
 import type { MongoMemoryServer } from 'mongodb-memory-server';
+import mongoose, { Types } from 'mongoose';
 import request from 'supertest';
 import { createApp } from '../../src/app';
 import { connectDatabase, disconnectDatabase } from '../../src/config/database';
@@ -49,6 +50,36 @@ const counters = async (movieId: string) => {
 };
 
 const NONE = { ratingSum: 0, reviewCount: 0 };
+
+const listReviews = (movieId: string, query = '') => request(app).get(`/movies/${movieId}/reviews${query}`);
+
+const idsOf = (body: { data: { id: string }[] }): string[] => body.data.map((review) => review.id);
+
+/** Stores a review directly, so a test can choose its id and its time. */
+const storeReview = async (movieId: string, userId: string, createdAt: Date, id = new Types.ObjectId()) => {
+  await ReviewModel.collection.insertOne({
+    _id: id,
+    movie: new Types.ObjectId(movieId),
+    user: new Types.ObjectId(userId),
+    rating: 3,
+    text: 'Fine.',
+    createdAt,
+    updatedAt: createdAt,
+  });
+  return id.toString();
+};
+
+const day = (n: number): Date => new Date(Date.UTC(2027, 0, n));
+
+/** `count` reviews of one movie by different users, returned newest first. */
+const storeReviews = async (movieId: string, count: number): Promise<string[]> => {
+  const ids: string[] = [];
+  for (let n = 1; n <= count; n += 1) {
+    const author = await createUser(`user_${n}`);
+    ids.unshift(await storeReview(movieId, author.id, day(n)));
+  }
+  return ids;
+};
 
 const INVALID_VALUES: [string, string, unknown][] = [
   ['rating', 'missing', undefined],
@@ -248,6 +279,128 @@ describe('Reviews API', () => {
 
       expect(responses.map((res) => res.status).sort()).toEqual([201, 409]);
       expect(await counters(movieId)).toEqual({ ratingSum: 4, reviewCount: 1 });
+    });
+  });
+
+  describe('GET /movies/:movieId/reviews', () => {
+    it('returns the reviews without a token, with exactly the fields of the contract', async () => {
+      const movieId = await createMovie();
+      const author = await createUser('Movie_Fan');
+      const created = (await postReview(movieId, author.token)).body;
+
+      const res = await listReviews(movieId);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ data: [created], meta: { page: 1, limit: 10, total: 1, totalPages: 1 } });
+    });
+
+    it('returns only the reviews of this movie, newest first, each with its author', async () => {
+      const movieId = await createMovie();
+      const otherMovieId = await createMovie('Dune');
+      const first = await createUser('first');
+      const second = await createUser('second');
+      const older = await storeReview(movieId, first.id, day(1));
+      const newer = await storeReview(movieId, second.id, day(2));
+      await storeReview(otherMovieId, first.id, day(3));
+
+      const res = await listReviews(movieId);
+
+      expect(idsOf(res.body)).toEqual([newer, older]);
+      expect(res.body.data.map((review: { author: object }) => review.author)).toEqual([
+        { id: second.id, username: 'second' },
+        { id: first.id, username: 'first' },
+      ]);
+    });
+
+    it('returns an empty page for a movie without reviews', async () => {
+      const res = await listReviews(await createMovie());
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ data: [], meta: { page: 1, limit: 10, total: 0, totalPages: 0 } });
+    });
+
+    it('splits the reviews into pages, 10 by default', async () => {
+      const movieId = await createMovie();
+      const ids = await storeReviews(movieId, 12);
+
+      const first = (await listReviews(movieId)).body;
+      const second = (await listReviews(movieId, '?page=2')).body;
+      const after = (await listReviews(movieId, '?page=3')).body;
+
+      expect(idsOf(first)).toEqual(ids.slice(0, 10));
+      expect(first.meta).toEqual({ page: 1, limit: 10, total: 12, totalPages: 2 });
+      expect(idsOf(second)).toEqual(ids.slice(10));
+      expect(after).toEqual({ data: [], meta: { page: 3, limit: 10, total: 12, totalPages: 2 } });
+    });
+
+    it('accepts the largest limit', async () => {
+      const res = await listReviews(await createMovie(), '?limit=100');
+
+      expect(res.status).toBe(200);
+      expect(res.body.meta.limit).toBe(100);
+    });
+
+    it('repeats and misses no review when several have the same createdAt', async () => {
+      const movieId = await createMovie();
+      const ids: string[] = [];
+      for (let n = 1; n <= 7; n += 1) {
+        const author = await createUser(`user_${n}`);
+        ids.push(await storeReview(movieId, author.id, day(1)));
+      }
+
+      const pages = await Promise.all([1, 2, 3, 4].map((page) => listReviews(movieId, `?limit=2&page=${page}`)));
+
+      // The id decides between equal times: the later id comes first.
+      expect(pages.flatMap((res) => idsOf(res.body))).toEqual([...ids].reverse());
+    });
+
+    it('reads the usernames of a whole page with one query', async () => {
+      const movieId = await createMovie();
+      await storeReviews(movieId, 10);
+      const userQueries: string[] = [];
+      // Mongoose reports every command it sends to MongoDB.
+      mongoose.set('debug', (collection: string, method: string) => {
+        if (collection === 'users') {
+          userQueries.push(method);
+        }
+      });
+
+      const res = await listReviews(movieId);
+      mongoose.set('debug', false);
+
+      expect(res.body.data).toHaveLength(10);
+      expect(userQueries).toEqual(['find']);
+    });
+
+    it.each([
+      'page=0',
+      'limit=0',
+      'limit=101',
+      'page=1.5',
+      'page=abc',
+      'page=1&page=2',
+      'sort=rating',
+      'order=asc',
+      'foo=1',
+    ])('returns 400 for ?%s (D56)', async (query) => {
+      const res = await listReviews(await createMovie(), `?${query}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('returns 400 for a malformed movie id', async () => {
+      const res = await listReviews('123');
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.details).toEqual([{ field: 'movieId', message: 'Must be a valid id' }]);
+    });
+
+    it('returns 404 for a movie that does not exist', async () => {
+      const res = await listReviews(ABSENT_ID);
+
+      expect(res.status).toBe(404);
+      expect(res.body.error).toEqual({ code: 'NOT_FOUND', message: 'Movie not found' });
     });
   });
 });

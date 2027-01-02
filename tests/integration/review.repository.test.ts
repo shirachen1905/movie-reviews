@@ -1,4 +1,5 @@
 import type { MongoMemoryServer } from 'mongodb-memory-server';
+import { Types } from 'mongoose';
 import { connectDatabase, disconnectDatabase } from '../../src/config/database';
 import { ReviewModel } from '../../src/models/review.model';
 import { UserModel } from '../../src/models/user.model';
@@ -77,6 +78,50 @@ describe('ReviewRepository', () => {
 
     it('returns null for an id that does not exist', async () => {
       expect(await repository.findById(ABSENT_ID)).toBeNull();
+    });
+  });
+
+  describe('listByMovie', () => {
+    it('returns one page of the movie reviews and the number of all of them', async () => {
+      await repository.create(NEW_REVIEW);
+      await repository.create({ ...NEW_REVIEW, userId: 'd'.repeat(24) });
+      await repository.create({ ...NEW_REVIEW, movieId: 'c'.repeat(24) });
+
+      const { reviews, total } = await repository.listByMovie(MOVIE_ID, { page: 1, limit: 1 });
+
+      expect(total).toBe(2);
+      expect(reviews).toHaveLength(1);
+      expect(reviews[0].movieId).toBe(MOVIE_ID);
+    });
+
+    it('orders equal createdAt values by id, also without the help of an index', async () => {
+      // Without indexes the order can only come from the sort of the query.
+      await ReviewModel.collection.dropIndexes();
+      try {
+        const createdAt = new Date('2027-01-01T00:00:00Z');
+        // Inserted out of order on purpose.
+        const ids = ['3', '7', '1', '5', '2', '6', '4'].map((digit) => digit.repeat(24));
+        for (const [position, id] of ids.entries()) {
+          await ReviewModel.collection.insertOne({
+            _id: new Types.ObjectId(id),
+            movie: new Types.ObjectId(MOVIE_ID),
+            user: new Types.ObjectId(String(position).repeat(24)),
+            rating: 3,
+            text: 'Fine.',
+            createdAt,
+            updatedAt: createdAt,
+          });
+        }
+
+        const pages = await Promise.all([1, 2, 3, 4].map((page) => repository.listByMovie(MOVIE_ID, { page, limit: 2 })));
+
+        expect(pages.flatMap((result) => result.reviews.map((review) => review.id[0]))).toEqual(
+          ['7', '6', '5', '4', '3', '2', '1'],
+        );
+      } finally {
+        // Also when the test fails: the other tests need the unique index.
+        await ReviewModel.createIndexes();
+      }
     });
   });
 

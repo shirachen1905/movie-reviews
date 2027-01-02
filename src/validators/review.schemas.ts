@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { paginationFields } from './common.schemas';
 
 // The limits of SPEC 4.3. The text is trimmed before its length is checked (plan 04, N1).
 const reviewFields = {
@@ -10,3 +11,8 @@ const reviewFields = {
 export const createReviewBodySchema = z.strictObject(reviewFields);
 
 export type CreateReviewBody = z.infer<typeof createReviewBodySchema>;
+
+/** GET /movies/:movieId/reviews. Only `page` and `limit`: the order is fixed, newest first (D56). */
+export const listReviewsQuerySchema = z.strictObject(paginationFields);
+
+export type ListReviewsQuery = z.infer<typeof listReviewsQuerySchema>;

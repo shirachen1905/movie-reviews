@@ -1,6 +1,7 @@
 import type { Types } from 'mongoose';
 import { ReviewModel, type ReviewDocument } from '../models/review.model';
 import { UserModel } from '../models/user.model';
+import type { PageRequest } from '../utils/pagination';
 import { DuplicateKeyError, duplicateKeyField } from './DuplicateKeyError';
 
 export interface NewReview {
@@ -42,6 +43,23 @@ export class ReviewRepository {
   async findById(id: string): Promise<ReviewRecord | null> {
     const doc = await ReviewModel.findById(id);
     return doc ? toRecord(doc) : null;
+  }
+
+  /**
+   * One page of a movie's reviews, newest first, and the number of all of them. The id decides
+   * between equal times, so a review is never repeated or skipped between pages (SPEC 5.2).
+   */
+  async listByMovie(movieId: string, { page, limit }: PageRequest): Promise<{ reviews: ReviewRecord[]; total: number }> {
+    const filter = { movie: movieId };
+    const [docs, total] = await Promise.all([
+      ReviewModel.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit),
+      ReviewModel.countDocuments(filter),
+    ]);
+
+    return { reviews: docs.map(toRecord), total };
   }
 
   /**

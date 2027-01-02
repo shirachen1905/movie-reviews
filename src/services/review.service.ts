@@ -2,6 +2,7 @@ import { ConflictError, NotFoundError, UnauthorizedError } from '../errors';
 import { DuplicateKeyError } from '../repositories/DuplicateKeyError';
 import type { MovieRepository } from '../repositories/movie.repository';
 import type { ReviewRecord, ReviewRepository } from '../repositories/review.repository';
+import { toPage, type Page, type PageRequest } from '../utils/pagination';
 
 /** What the author of a review sends. */
 export interface ReviewInput {
@@ -13,13 +14,14 @@ export interface ReviewInput {
 export interface PublicReview extends ReviewInput {
   id: string;
   movieId: string;
-  author: { id: string; username: string };
+  /** `username` is null only when the user was removed directly in the database (plan 04, N2). */
+  author: { id: string; username: string | null };
   createdAt: Date;
   updatedAt: Date;
 }
 
 // The only place that builds the response shape, and an allowlist like toPublicUser.
-const toPublicReview = (review: ReviewRecord, username: string): PublicReview => ({
+const toPublicReview = (review: ReviewRecord, username: string | null): PublicReview => ({
   id: review.id,
   movieId: review.movieId,
   author: { id: review.userId, username },
@@ -32,7 +34,7 @@ const toPublicReview = (review: ReviewRecord, username: string): PublicReview =>
 const movieNotFound = (): NotFoundError => new NotFoundError('Movie not found');
 
 /** The repository methods the service needs, so unit tests can pass small fakes. */
-export type ReviewStore = Pick<ReviewRepository, 'create' | 'delete' | 'findUsernames'>;
+export type ReviewStore = Pick<ReviewRepository, 'create' | 'delete' | 'findUsernames' | 'listByMovie'>;
 export type ReviewedMovieStore = {
   findById: (id: string) => Promise<unknown>;
   addToCounters: MovieRepository['addToCounters'];
@@ -43,6 +45,22 @@ export class ReviewService {
     private readonly reviews: ReviewStore,
     private readonly movies: ReviewedMovieStore,
   ) {}
+
+  async list(movieId: string, page: PageRequest): Promise<Page<PublicReview>> {
+    if (!(await this.movies.findById(movieId))) {
+      throw movieNotFound();
+    }
+
+    const { reviews, total } = await this.reviews.listByMovie(movieId, page);
+    // One query for all the authors of the page (plan 04, N2).
+    const usernames = await this.reviews.findUsernames(reviews.map((review) => review.userId));
+
+    return toPage(
+      reviews.map((review) => toPublicReview(review, usernames.get(review.userId) ?? null)),
+      total,
+      page,
+    );
+  }
 
   /** `userId` is the id from the token. */
   async create(movieId: string, userId: string, input: ReviewInput): Promise<PublicReview> {
