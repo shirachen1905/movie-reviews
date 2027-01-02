@@ -126,7 +126,7 @@ One commit per TDD cycle. Nothing is committed or pushed until roniY asks.
 - [x] 5. `feat:` register: API tests, schemas, controller, service, container, routes; service unit tests.
 - [x] 6. `feat:` login: same order.
 - [x] 7. `docs:` README (auth endpoints, role change after re-login).
-- [x] 8. Review before committing (CLAUDE.md section 5), findings only; then `REVIEW_LOG.md` (Review 2).
+- [x] 8. Review before committing (CLAUDE.md section 5), findings only (Review 2).
 
 ## Plan review
 
@@ -159,6 +159,6 @@ Status stays "in progress" until the pull request is reviewed by the partner and
 
 **Changed from the plan:** `toPublicUser` lives in `AuthService` instead of the controller (see the Design table). bcrypt was installed with npm 10.9.8, which drops the `libc` fields that npm 11 wrote into `package-lock.json`; they were restored so the lockfile only adds the new packages.
 
-**Review (task 8):** Review 2 in `REVIEW_LOG.md`, done by the AI agent, which also wrote the code, so it is not independent. Fixed: finding 1 (`3b520f5`, a login password longer than 72 bytes was accepted). Not fixed by decision of roniY: findings 2-7.
+**Review (task 8):** Review 2, done by the AI agent, which also wrote the code, so it is not independent. Fixed: finding 1 (`3b520f5`, a login password longer than 72 bytes was accepted). Not fixed by decision of roniY: findings 2-7.
 
 **Not verified:** `npm run dev` and `npm start` with a real MongoDB were not run for this feature, so register and login were not tried by hand against a running server.

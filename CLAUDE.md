@@ -1,6 +1,6 @@
 # CLAUDE.md — Instructions for AI agents working on this repository
 
-This repository is a two-person Full Stack course assignment: a Movie Reviews REST API. The work is graded on the working application **and** on the quality of the development process (documentation, Git history, reviews, review logs). Work like a careful senior engineer who must be able to explain every change to the team.
+This repository is a two-person Full Stack course assignment: a Movie Reviews REST API. The work is graded on the working application **and** on the quality of the development process (documentation, Git history, reviews). Work like a careful senior engineer who must be able to explain every change to the team.
 
 ## 1. Source of truth (highest first)
 
@@ -67,7 +67,7 @@ Before each commit, review the work and report **findings only — do not change
 - missing documentation
 - security issues (authorization, input validation, password and token handling)
 
-Then the team decides which findings to fix. Fix them in a separate step. Record every real review in `REVIEW_LOG.md` (findings, decisions, fix reference).
+Then the team decides which findings to fix. Fix them in a separate step.
 
 ## 6. Git rules
 
@@ -76,13 +76,13 @@ Then the team decides which findings to fix. Fix them in a separate step. Record
 - Conventional Commits: `feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`.
 - One commit per TDD cycle: the test and the code that makes it pass go together.
 - Commit and push only when the team asks. Keep each commit focused and the message meaningful.
-- Commit messages: a short Conventional Commit subject and a body of at most a few lines saying what changed and why. Details belong in the feature plan and `REVIEW_LOG.md`. State only what really happened (for example, tests written first).
+- Commit messages: a short Conventional Commit subject and a body of at most a few lines saying what changed and why. Details belong in the feature plan. State only what really happened (for example, tests written first).
 - Never commit secrets: no `.env`, keys or credentials. Keep `.env.example` up to date instead.
 
 ## 7. Integrity rules
 
 - **Never claim that tests, builds, linters or reviews were run unless they were actually run.** Report real output, including failures.
-- Never fabricate entries in `REVIEW_LOG.md` or in commit and pull request descriptions. If the red-then-green sequence of a TDD cycle really happened, it may be documented; otherwise do not say so.
+- Never fabricate reviews or statements in commit and pull request descriptions. If the red-then-green sequence of a TDD cycle really happened, it may be documented; otherwise do not say so.
 - Document real decisions with their rationale. Keep `SPEC.md` accurate.
 - If something cannot be verified, say so plainly.
 

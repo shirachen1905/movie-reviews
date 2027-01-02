@@ -254,7 +254,7 @@ One commit per TDD cycle (test and implementation together), in this order. Noth
 - [x] 7. `authenticate` and `requireRole` with their tests (plus `src/types/auth.ts`, `src/types/express.d.ts` and the `ts-node.files` option). `feat:`
 - [x] 8. Database connection and `server.ts`, with the integration tests. `feat:`
 - [x] 9. Minimal real run commands in `README.md` and in CLAUDE.md section 9, **only after** the commands have really been run. The full README comes later. `docs:`
-- [x] 10. Review before committing (CLAUDE.md section 5): findings only, reported to the team. Nothing is written into `REVIEW_LOG.md` in this step. (Done by the AI agent; the team decided which findings to fix. The `REVIEW_LOG.md` entry is still to be written.)
+- [x] 10. Review before committing (CLAUDE.md section 5): findings only, reported to the team. (Done by the AI agent; the team decided which findings to fix.)
 
 ## Plan review
 
@@ -303,7 +303,7 @@ None open. All questions raised in the planning review were answered by the team
 
 ## Result
 
-Status stays "in progress" until the review is recorded in `REVIEW_LOG.md` and the pull request is merged.
+Status stays "in progress" until the pull request is merged.
 
 **Delivered (tasks 1-10):** the folder structure by layer; `createApp()` and `server.ts`; validated environment (`parseEnv`, `env`); custom error classes and the central `errorHandler` (with `notFound` and `asyncHandler`); the `validate`, `authenticate` and `requireRole` middleware; public `GET /health`; the database connection helpers; the Jest setup with `mongodb-memory-server`; a minimal README and CLAUDE.md section 9. There is no seed command, no Swagger and no endpoint other than `GET /health`.
 

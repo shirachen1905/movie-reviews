@@ -145,14 +145,14 @@ Part A, branch `feature/movies`:
 - [x] 5. `feat:` `GET /movies/:id`.
 - [x] 6. `feat:` `PATCH /movies/:id`.
 - [x] 7. `feat:` `DELETE /movies/:id`.
-- [ ] 8. `docs:` README; review (findings only), `REVIEW_LOG.md`, pull request.
+- [ ] 8. `docs:` README; review (findings only), pull request.
 
 Part B, branch `feature/movies-search` (after part A is merged):
 
 - [x] 9. `feat:` `GET /movies` with pagination and the default sort.
 - [x] 10. `feat:` filters.
 - [x] 11. `feat:` sorting.
-- [ ] 12. `docs:` README; review, `REVIEW_LOG.md`, pull request.
+- [ ] 12. `docs:` README; review, pull request.
 
 ## Plan review
 
@@ -178,7 +178,7 @@ Self-review by the AI agent that wrote the plan, on 2026-12-31, against `SPEC.md
 
 **Checked against a running server** (`dist/server.js` with a real MongoDB): register, login, `403` as a user, then as an admin (role changed directly in the database) create, duplicate `409`, edit, view, delete, `404`.
 
-**Still open:** the code review of task 8 and its `REVIEW_LOG.md` entry; the cascade delete (finding 1).
+**Still open:** the code review of task 8; the cascade delete (finding 1).
 
 ### Part B (list and search) — 2027-01-01
 
@@ -190,4 +190,4 @@ Self-review by the AI agent that wrote the plan, on 2026-12-31, against `SPEC.md
 
 **Mutation check:** six deliberate breaks were each caught: no escaping of the search text, unrated movies not last, no sort by id at the end, sorting with letter case, unknown parameters ignored, control characters allowed.
 
-**Still open:** the code review and its `REVIEW_LOG.md` entry.
+**Still open:** the code review.
